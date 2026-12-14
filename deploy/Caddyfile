@@ -1,0 +1,6 @@
+# Replace cittok.local with the name students type. For a LAN-only name,
+# `tls internal` makes Caddy issue its own certificate.
+cittok.local {
+	tls internal
+	reverse_proxy cittok:8080
+}

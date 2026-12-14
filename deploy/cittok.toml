@@ -1,0 +1,19 @@
+# CITtok configuration. Every setting is optional; defaults are shown.
+
+# Address and port to listen on.
+listen = ":8080"
+
+# Where the database and videos are stored. Back up this folder.
+data_dir = "/var/lib/cittok"
+
+# Name shown in the page header and titles.
+site_name = "CITtok"
+
+# How long the admin stays signed in.
+session_ttl = "12h"
+
+# Uploads are refused when free disk space drops below this many MB.
+min_free_disk_mb = 1024
+
+# Set to true only when CITtok is served over HTTPS (for example behind Caddy).
+secure_cookies = false
