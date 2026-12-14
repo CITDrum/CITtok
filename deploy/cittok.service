@@ -1,0 +1,23 @@
+[Unit]
+Description=CITtok classroom video feed
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cittok
+Group=cittok
+ExecStart=/usr/local/bin/cittok -config /etc/cittok/cittok.toml serve
+Restart=on-failure
+RestartSec=5
+# Video conversion should never starve the rest of the machine.
+Nice=5
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/cittok
+
+[Install]
+WantedBy=multi-user.target

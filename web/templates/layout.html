@@ -1,0 +1,17 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .Title}}{{.Title}} · {{end}}{{.SiteName}}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">{{.SiteName}}</a>
+  <nav>{{if .IsAdmin}}<a href="/admin">Review queue</a>
+    <form method="post" action="/admin/logout" class="inline"><button>Sign out</button></form>{{else}}<a href="/admin">Admin</a>{{end}}</nav>
+</header>
+<main>{{template "content" .}}</main>
+</body>
+</html>{{end}}
