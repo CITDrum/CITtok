@@ -26,6 +26,17 @@ type Config struct {
 	MinFreeDiskMB int64 `toml:"min_free_disk_mb"`
 	// SecureCookies sets the Secure flag on cookies; enable when served over HTTPS.
 	SecureCookies bool `toml:"secure_cookies"`
+	// FFmpeg and FFprobe are the tool paths; plain names are looked up in PATH.
+	// If ffmpeg cannot be found, uploads are stored as-is without conversion.
+	FFmpeg  string `toml:"ffmpeg"`
+	FFprobe string `toml:"ffprobe"`
+	// ReportThreshold hides an approved video once this many people report it.
+	ReportThreshold int `toml:"report_threshold"`
+	// UploadsPerHour limits uploads from one device.
+	UploadsPerHour int `toml:"uploads_per_hour"`
+	// BlockedWords are added to the built-in word filter for titles,
+	// captions and nicknames.
+	BlockedWords []string `toml:"blocked_words"`
 }
 
 // Duration wraps time.Duration so it can be written as "12h" in TOML.
@@ -44,11 +55,15 @@ func (d *Duration) UnmarshalText(b []byte) error {
 // Defaults returns the configuration used when nothing is set.
 func Defaults() Config {
 	return Config{
-		Listen:        ":8080",
-		DataDir:       "/var/lib/cittok",
-		SiteName:      "CITtok",
-		SessionTTL:    Duration{12 * time.Hour},
-		MinFreeDiskMB: 1024,
+		Listen:          ":8080",
+		DataDir:         "/var/lib/cittok",
+		SiteName:        "CITtok",
+		SessionTTL:      Duration{12 * time.Hour},
+		MinFreeDiskMB:   1024,
+		FFmpeg:          "ffmpeg",
+		FFprobe:         "ffprobe",
+		ReportThreshold: 3,
+		UploadsPerHour:  5,
 	}
 }
 
@@ -71,8 +86,21 @@ func Load(path string) (Config, error) {
 	if v := os.Getenv("CITTOK_SITE_NAME"); v != "" {
 		c.SiteName = v
 	}
+	if v := os.Getenv("CITTOK_FFMPEG"); v != "" {
+		c.FFmpeg = v
+	}
+	if v := os.Getenv("CITTOK_FFPROBE"); v != "" {
+		c.FFprobe = v
+	}
+	d := Defaults()
 	if c.SessionTTL.Duration <= 0 {
-		c.SessionTTL = Defaults().SessionTTL
+		c.SessionTTL = d.SessionTTL
+	}
+	if c.ReportThreshold <= 0 {
+		c.ReportThreshold = d.ReportThreshold
+	}
+	if c.UploadsPerHour <= 0 {
+		c.UploadsPerHour = d.UploadsPerHour
 	}
 	return c, nil
 }

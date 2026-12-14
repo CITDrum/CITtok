@@ -26,6 +26,7 @@ import (
 	"github.com/CITDrum/CITtok/internal/config"
 	"github.com/CITDrum/CITtok/internal/db"
 	"github.com/CITDrum/CITtok/internal/httpapp"
+	"github.com/CITDrum/CITtok/internal/video"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -88,7 +89,10 @@ func serve(cfg config.Config, log *slog.Logger) error {
 	}
 	defer d.Close()
 
-	app, err := httpapp.New(cfg, d, log)
+	worker := video.NewWorker(d, cfg.DataDir, cfg.FFmpeg, cfg.FFprobe, log)
+	go worker.Run(ctx)
+
+	app, err := httpapp.New(cfg, d, worker, log)
 	if err != nil {
 		return err
 	}

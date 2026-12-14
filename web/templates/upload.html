@@ -1,0 +1,19 @@
+{{define "content"}}
+<section class="card narrow">
+  <h1>Upload a video</h1>
+  <p class="muted">You don't need an account. The admin checks every video before it appears in the feed.</p>
+  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+  <form method="post" action="/upload" enctype="multipart/form-data" id="upload-form">
+    <label for="title">Title <span class="muted">(optional)</span></label>
+    <input id="title" name="title" maxlength="80" value="{{index .Form "title"}}">
+    <label for="caption">Caption <span class="muted">(optional)</span></label>
+    <textarea id="caption" name="caption" maxlength="300" rows="3">{{index .Form "caption"}}</textarea>
+    <label for="nickname">Nickname <span class="muted">(optional, leave blank to stay anonymous)</span></label>
+    <input id="nickname" name="nickname" maxlength="30" value="{{index .Form "nickname"}}">
+    <label for="file">Video</label>
+    <input id="file" name="file" type="file" accept="video/*" required>
+    <progress id="progress" max="100" value="0" hidden></progress>
+    <button type="submit">Upload</button>
+  </form>
+</section>
+{{end}}

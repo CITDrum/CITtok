@@ -1,0 +1,36 @@
+{{define "content"}}
+<section class="wide">
+  <nav class="tabs">
+    <a href="/admin">Review queue ({{index .Counts "pending"}})</a>
+    {{$c := .Counts}}{{$s := .Status}}
+    {{range $st := (list "approved" "rejected" "removed" "processing" "failed")}}
+    <a {{if eq $st $s}}class="active"{{end}} href="/admin/videos?status={{$st}}">{{$st}} ({{index $c $st}})</a>
+    {{end}}
+  </nav>
+  {{if .Videos}}
+  <table class="list">
+    <thead><tr><th></th><th>Title</th><th>By</th><th>Uploaded</th><th>Reactions</th><th></th></tr></thead>
+    <tbody>
+    {{range .Videos}}{{$v := .}}
+    <tr>
+      <td>{{if .ThumbFile}}<img src="/thumb/{{.ID}}" alt="" width="54">{{end}}</td>
+      <td><a href="/admin/videos/{{.ID}}">{{if .Title}}{{.Title}}{{else}}(no title){{end}}</a><br><span class="muted">{{.ID}}</span></td>
+      <td>{{if .Nickname}}@{{.Nickname}}{{else}}Anonymous{{end}}</td>
+      <td>{{ago .CreatedAt}}</td>
+      <td>{{range $e := emojis}}{{with index $v.Reactions $e}}{{$e}}{{.}} {{end}}{{end}}</td>
+      <td>
+        <form method="post" action="/admin/videos/{{.ID}}/status" class="buttons">
+          <input type="hidden" name="next" value="/admin/videos?status={{$s}}">
+          {{if eq .Status "approved"}}<button name="action" value="remove" class="no">Remove</button>
+          {{else if or (eq .Status "rejected") (eq .Status "removed")}}<button name="action" value="restore" class="ok">Approve</button>{{end}}
+        </form>
+      </td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="empty">No {{.Status}} videos.</p>
+  {{end}}
+</section>
+{{end}}

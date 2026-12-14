@@ -3,8 +3,11 @@ package httpapp
 
 import (
 	"bytes"
+	"context"
+	"crypto/rand"
 	"database/sql"
-	"errors"
+	"encoding/base64"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"log/slog"
@@ -15,34 +18,55 @@ import (
 
 	"github.com/CITDrum/CITtok/internal/admin"
 	"github.com/CITDrum/CITtok/internal/config"
+	"github.com/CITDrum/CITtok/internal/moderation"
+	"github.com/CITDrum/CITtok/internal/video"
 	"github.com/CITDrum/CITtok/web"
 )
 
-const sessionCookie = "cittok_admin"
+const (
+	sessionCookie = "cittok_admin"
+	visitorCookie = "cittok_visitor"
+)
 
 // Server holds the dependencies for every handler.
 type Server struct {
 	Cfg     config.Config
 	DB      *sql.DB
 	Admin   *admin.Store
-	Limiter *admin.Limiter
+	Videos  *video.Store
+	Worker  *video.Worker
+	Filter  *moderation.Filter
+	Limiter *admin.Limiter // admin passcode attempts
+	Uploads *admin.Limiter // uploads per device
 	Log     *slog.Logger
 
 	pages map[string]*template.Template
 }
 
 // New builds a Server and parses its templates.
-func New(cfg config.Config, d *sql.DB, log *slog.Logger) (*Server, error) {
+func New(cfg config.Config, d *sql.DB, worker *video.Worker, log *slog.Logger) (*Server, error) {
 	s := &Server{
 		Cfg:     cfg,
 		DB:      d,
 		Admin:   &admin.Store{DB: d, TTL: cfg.SessionTTL.Duration},
+		Videos:  &video.Store{DB: d},
+		Worker:  worker,
+		Filter:  moderation.NewFilter(cfg.BlockedWords),
 		Limiter: &admin.Limiter{Max: 10, Window: 15 * time.Minute},
+		Uploads: &admin.Limiter{Max: cfg.UploadsPerHour, Window: time.Hour},
 		Log:     log,
 		pages:   map[string]*template.Template{},
 	}
-	for _, p := range []string{"feed", "login", "admin"} {
-		t, err := template.ParseFS(web.Templates, "templates/layout.html", "templates/"+p+".html")
+	funcs := template.FuncMap{
+		"emojis":   func() []string { return video.Emojis },
+		"duration": fmtDuration,
+		"ago":      fmtAgo,
+		"unix":     func(t time.Time) int64 { return t.Unix() },
+		"list":     func(xs ...string) []string { return xs },
+	}
+	for _, p := range []string{"feed", "upload", "status", "login", "admin", "admin_list", "edit"} {
+		t, err := template.New("").Funcs(funcs).ParseFS(web.Templates,
+			"templates/layout.html", "templates/"+p+".html")
 		if err != nil {
 			return nil, err
 		}
@@ -55,13 +79,29 @@ func New(cfg config.Config, d *sql.DB, log *slog.Logger) (*Server, error) {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(web.Static, "static")
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheFor(time.Hour, http.FileServerFS(static))))
 	mux.HandleFunc("GET /healthz", s.healthz)
+
+	// Everyone in the classroom
 	mux.HandleFunc("GET /{$}", s.feed)
+	mux.HandleFunc("GET /upload", s.uploadForm)
+	mux.HandleFunc("POST /upload", s.upload)
+	mux.HandleFunc("GET /status/{id}", s.status)
+	mux.HandleFunc("GET /media/{id}", s.media)
+	mux.HandleFunc("GET /thumb/{id}", s.thumb)
+	mux.HandleFunc("POST /v/{id}/react", s.react)
+	mux.HandleFunc("POST /v/{id}/report", s.report)
+
+	// Admin
 	mux.HandleFunc("GET /admin", s.adminHome)
 	mux.HandleFunc("POST /admin/login", s.login)
 	mux.HandleFunc("POST /admin/logout", s.logout)
-	return s.securityHeaders(s.sameOrigin(mux))
+	mux.HandleFunc("GET /admin/videos", s.requireAdmin(s.adminList))
+	mux.HandleFunc("GET /admin/videos/{id}", s.requireAdmin(s.editForm))
+	mux.HandleFunc("POST /admin/videos/{id}", s.requireAdmin(s.saveDetails))
+	mux.HandleFunc("POST /admin/videos/{id}/status", s.requireAdmin(s.changeStatus))
+
+	return s.securityHeaders(s.sameOrigin(s.visitor(mux)))
 }
 
 type pageData struct {
@@ -69,10 +109,22 @@ type pageData struct {
 	Title    string
 	IsAdmin  bool
 	Error    string
+	Notice   string
+
+	Videos      []*video.Video
+	Video       *video.Video
+	NextCursor  int64
+	Counts      map[string]int
+	Status      string
+	Passthrough bool
+	Form        map[string]string
 }
 
-func (s *Server) render(w http.ResponseWriter, status int, page string, d pageData) {
+func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page string, d pageData) {
 	d.SiteName = s.Cfg.SiteName
+	if r != nil && !d.IsAdmin {
+		d.IsAdmin = s.isAdmin(r)
+	}
 	var buf bytes.Buffer
 	if err := s.pages[page].ExecuteTemplate(&buf, "layout", d); err != nil {
 		s.Log.Error("render", "page", page, "err", err)
@@ -84,6 +136,11 @@ func (s *Server) render(w http.ResponseWriter, status int, page string, d pageDa
 	buf.WriteTo(w)
 }
 
+func (s *Server) serverError(w http.ResponseWriter, what string, err error) {
+	s.Log.Error(what, "err", err)
+	http.Error(w, "Something went wrong. Please try again.", http.StatusInternalServerError)
+}
+
 func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 	if err := s.DB.PingContext(r.Context()); err != nil {
 		http.Error(w, "db unavailable", http.StatusServiceUnavailable)
@@ -92,61 +149,36 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("ok\n"))
 }
 
-func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
-	s.render(w, http.StatusOK, "feed", pageData{IsAdmin: s.isAdmin(r)})
-}
+// ----- visitor identity (a random cookie, not an account) -----
 
-func (s *Server) adminHome(w http.ResponseWriter, r *http.Request) {
-	if !s.isAdmin(r) {
-		s.render(w, http.StatusOK, "login", pageData{Title: "Admin"})
-		return
-	}
-	s.render(w, http.StatusOK, "admin", pageData{Title: "Review queue", IsAdmin: true})
-}
+type ctxKey int
 
-func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	if !s.Limiter.Allow(clientIP(r)) {
-		s.render(w, http.StatusTooManyRequests, "login",
-			pageData{Title: "Admin", Error: "Too many attempts. Wait 15 minutes and try again."})
-		return
-	}
-	err := s.Admin.CheckPasscode(r.Context(), r.PostFormValue("passcode"))
-	switch {
-	case errors.Is(err, admin.ErrWrongPasscode):
-		s.render(w, http.StatusUnauthorized, "login", pageData{Title: "Admin", Error: "Wrong passcode."})
-		return
-	case errors.Is(err, admin.ErrNoPasscode):
-		s.render(w, http.StatusServiceUnavailable, "login",
-			pageData{Title: "Admin", Error: "No passcode is set yet. Run `cittok init` on the server."})
-		return
-	case err != nil:
-		s.Log.Error("check passcode", "err", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	token, expires, err := s.Admin.NewSession(r.Context())
-	if err != nil {
-		s.Log.Error("new session", "err", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: token, Path: "/", Expires: expires,
-		HttpOnly: true, Secure: s.Cfg.SecureCookies, SameSite: http.SameSiteStrictMode,
+const visitorKey ctxKey = 1
+
+func (s *Server) visitor(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := ""
+		if c, err := r.Cookie(visitorCookie); err == nil && len(c.Value) >= 16 && len(c.Value) <= 64 {
+			id = c.Value
+		} else {
+			b := make([]byte, 16)
+			rand.Read(b)
+			id = base64.RawURLEncoding.EncodeToString(b)
+			http.SetCookie(w, &http.Cookie{
+				Name: visitorCookie, Value: id, Path: "/", MaxAge: 365 * 24 * 3600,
+				HttpOnly: true, Secure: s.Cfg.SecureCookies, SameSite: http.SameSiteLaxMode,
+			})
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), visitorKey, id)))
 	})
-	http.Redirect(w, r, "/admin", http.StatusSeeOther)
 }
 
-func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		_ = s.Admin.EndSession(r.Context(), c.Value)
-	}
-	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,
-		HttpOnly: true, Secure: s.Cfg.SecureCookies, SameSite: http.SameSiteStrictMode,
-	})
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+func visitorID(r *http.Request) string {
+	v, _ := r.Context().Value(visitorKey).(string)
+	return v
 }
+
+// ----- admin session -----
 
 func (s *Server) isAdmin(r *http.Request) bool {
 	c, err := r.Cookie(sessionCookie)
@@ -159,6 +191,18 @@ func (s *Server) isAdmin(r *http.Request) bool {
 	}
 	return ok
 }
+
+func (s *Server) requireAdmin(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.isAdmin(r) {
+			http.Redirect(w, r, "/admin", http.StatusSeeOther)
+			return
+		}
+		h(w, r)
+	}
+}
+
+// ----- middleware -----
 
 // sameOrigin rejects state-changing requests whose Origin (or Referer)
 // names a different host, as a CSRF guard alongside SameSite cookies.
@@ -193,10 +237,44 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
+func cacheFor(d time.Duration, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", int(d.Seconds())))
+		next.ServeHTTP(w, r)
+	})
+}
+
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+// ----- template helpers -----
+
+func fmtDuration(sec float64) string {
+	if sec <= 0 {
+		return ""
+	}
+	t := int(sec + 0.5)
+	if t >= 3600 {
+		return fmt.Sprintf("%d:%02d:%02d", t/3600, t/60%60, t%60)
+	}
+	return fmt.Sprintf("%d:%02d", t/60, t%60)
+}
+
+func fmtAgo(t time.Time) string {
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	default:
+		return t.Format("Jan 2")
+	}
 }

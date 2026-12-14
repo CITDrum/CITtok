@@ -13,6 +13,7 @@ import (
 
 	"github.com/CITDrum/CITtok/internal/config"
 	"github.com/CITDrum/CITtok/internal/db"
+	"github.com/CITDrum/CITtok/internal/video"
 )
 
 func newTestServer(t *testing.T) (*Server, *httptest.Server) {
@@ -24,7 +25,12 @@ func newTestServer(t *testing.T) (*Server, *httptest.Server) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	s, err := New(cfg, d, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err := cfg.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	w := video.NewWorker(d, cfg.DataDir, cfg.FFmpeg, cfg.FFprobe, log)
+	s, err := New(cfg, d, w, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +46,7 @@ func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastRe
 
 func TestPublicPages(t *testing.T) {
 	_, ts := newTestServer(t)
-	for _, path := range []string{"/", "/healthz", "/static/style.css", "/admin"} {
+	for _, path := range []string{"/", "/healthz", "/static/style.css", "/static/app.js", "/admin", "/upload"} {
 		res, err := http.Get(ts.URL + path)
 		if err != nil {
 			t.Fatal(err)
@@ -91,7 +97,7 @@ func TestLoginFlow(t *testing.T) {
 	}
 	body, _ := io.ReadAll(res.Body)
 	res.Body.Close()
-	if !strings.Contains(string(body), "Review queue") || !strings.Contains(string(body), "You are signed in") {
+	if !strings.Contains(string(body), "Review queue") || !strings.Contains(string(body), "Nothing to review") {
 		t.Fatal("signed-in admin page not shown")
 	}
 }
