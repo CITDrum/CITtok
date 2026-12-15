@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -47,7 +49,8 @@ type Server struct {
 	ReportsIP *admin.Limiter // reports per network address
 	Log       *slog.Logger
 
-	pages map[string]*template.Template
+	pages    map[string]*template.Template
+	assetVer string // changes whenever the embedded CSS or JS changes
 }
 
 // New builds a Server and parses its templates.
@@ -86,6 +89,12 @@ func New(cfg config.Config, d *sql.DB, worker *video.Worker, log *slog.Logger) (
 			return n
 		},
 	}
+	h := sha256.New()
+	for _, f := range []string{"static/app.js", "static/style.css"} {
+		b, _ := fs.ReadFile(web.Static, f)
+		h.Write(b)
+	}
+	s.assetVer = hex.EncodeToString(h.Sum(nil))[:10]
 	for _, p := range []string{"gallery", "watch", "feed", "upload", "status", "login", "admin", "admin_list", "edit",
 		"report", "mine", "audit"} {
 		t, err := template.New("").Funcs(funcs).ParseFS(web.Templates,
@@ -136,6 +145,7 @@ func (s *Server) Handler() http.Handler {
 
 type pageData struct {
 	SiteName string
+	AssetVer string
 	Title    string
 	IsAdmin  bool
 	Error    string
@@ -159,6 +169,7 @@ type pageData struct {
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page string, d pageData) {
 	d.SiteName = s.Cfg.SiteName
+	d.AssetVer = s.assetVer
 	if r != nil && !d.IsAdmin {
 		d.IsAdmin = s.isAdmin(r)
 	}

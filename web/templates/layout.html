@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{if .Title}}{{.Title}} · {{end}}{{.SiteName}}</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v={{.AssetVer}}">
 {{block "head" .}}{{end}}
 </head>
 <body class="{{block "bodyclass" .}}{{end}}">
@@ -28,7 +28,7 @@
     <div class="buttons"><button value="send">Send report</button><button value="cancel" class="secondary">Cancel</button></div>
   </form>
 </dialog>
-<script src="/static/app.js" defer></script>
+<script src="/static/app.js?v={{.AssetVer}}" defer></script>
 </body>
 </html>{{end}}
 
