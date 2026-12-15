@@ -2,16 +2,48 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{if .Title}}{{.Title}} · {{end}}{{.SiteName}}</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v={{.AssetVer}}">
+{{block "head" .}}{{end}}
 </head>
-<body>
+<body class="{{block "bodyclass" .}}{{end}}">
 <header class="top">
   <a class="brand" href="/">{{.SiteName}}</a>
-  <nav>{{if .IsAdmin}}<a href="/admin">Review queue</a>
-    <form method="post" action="/admin/logout" class="inline"><button>Sign out</button></form>{{else}}<a href="/admin">Admin</a>{{end}}</nav>
+  <nav>
+    <a class="hide-narrow" href="/">Gallery</a>
+    <a href="/feed">Feed</a>
+    <a href="/mine" aria-label="My uploads"><span class="hide-narrow">My uploads</span><span class="show-narrow">Mine</span></a>
+    <a class="btn" href="/upload">＋ Upload</a>
+    {{if .IsAdmin}}<a href="/admin">Admin</a>
+    <form method="post" action="/admin/logout" class="inline"><button class="link">Sign out</button></form>{{else}}<a href="/admin">Admin</a>{{end}}
+  </nav>
 </header>
 <main>{{template "content" .}}</main>
+<dialog id="report-dialog">
+  <form method="dialog" class="report-reasons">
+    <h2>Report this video</h2>
+    <p class="muted">What's wrong with it? The admin will take a look. Reports are anonymous.</p>
+    {{range $i, $r := reasons}}<label class="choice"><input type="radio" name="reason" value="{{$r}}"{{if eq $i 0}} checked{{end}}> {{$r}}</label>{{end}}
+    <div class="buttons"><button value="send">Send report</button><button value="cancel" class="secondary">Cancel</button></div>
+  </form>
+</dialog>
+<script src="/static/app.js?v={{.AssetVer}}" defer></script>
 </body>
 </html>{{end}}
+
+{{define "admintabs"}}
+<nav class="tabs">
+  {{$c := .Counts}}{{$s := .Status}}
+  <a {{if eq .Title "Needs review"}}class="active"{{end}} href="/admin">Needs review ({{index $c "pending"}})</a>
+  {{range $st := (list "approved" "rejected" "removed" "processing" "failed")}}
+  <a {{if eq $st $s}}class="active"{{end}} href="/admin/videos?status={{$st}}">{{if eq $st "approved"}}published{{else}}{{$st}}{{end}} ({{index $c $st}})</a>
+  {{end}}
+  <a {{if eq .Title "Activity log"}}class="active"{{end}} href="/admin/log">Activity log</a>
+  <a {{if eq .Title "System"}}class="active"{{end}} href="/admin/system">System{{if .Disk.Low}} ⚠️{{end}}</a>
+</nav>
+{{if .Disk.Full}}<p class="warn danger"><strong>Storage is full.</strong> Only {{.Disk.FreeText}} is free, so new uploads are being refused. Remove old videos or add disk space. <a href="/admin/system">See storage</a></p>
+{{else if .Disk.Low}}<p class="warn"><strong>Storage is running low:</strong> {{.Disk.FreeText}} free of {{.Disk.TotalText}}. <a href="/admin/system">See storage</a></p>{{end}}
+{{end}}
+
+{{define "reasonlist"}}{{if .}}<ul class="reasons">{{range .}}<li>{{.Reason}}{{if gt .Count 1}} <span class="muted">×{{.Count}}</span>{{end}}</li>{{end}}</ul>{{end}}{{end}}

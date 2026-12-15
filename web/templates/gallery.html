@@ -1,0 +1,36 @@
+{{define "bodyclass"}}gallery-page{{end}}
+{{define "content"}}
+{{if .Notice}}<p class="toast">{{.Notice}}</p>{{end}}
+<div class="gallery-head">
+  <h1>Class videos</h1>
+  <nav class="sort" aria-label="Sort videos">
+    <a {{if eq .Sort "new"}}class="on" aria-current="page"{{end}} href="/">Newest</a>
+    <a {{if eq .Sort "top"}}class="on" aria-current="page"{{end}} href="/?sort=top">Most loved</a>
+  </nav>
+  {{if .Videos}}<a class="btn ghost" href="/feed">▶ Watch as a feed</a>{{end}}
+</div>
+{{if .Videos}}
+<div class="grid">
+  {{range .Videos}}
+  <a class="tile" href="/v/{{.ID}}">
+    <div class="thumb">
+      {{if .ThumbFile}}<img src="/thumb/{{.ID}}" alt="" loading="lazy">
+      {{else}}<video src="/media/{{.ID}}#t=0.5" preload="metadata" muted playsinline></video>{{end}}
+      {{with duration .DurationS}}<span class="dur">{{.}}</span>{{end}}
+    </div>
+    <div class="info">
+      <p class="t">{{if .Title}}{{.Title}}{{else if .Caption}}{{.Caption}}{{else}}Untitled{{end}}</p>
+      <p class="muted small">{{if .Nickname}}@{{.Nickname}}{{else}}Anonymous{{end}} · {{ago .CreatedAt}}{{with total .Reactions}} · {{.}} reactions{{end}}</p>
+    </div>
+  </a>
+  {{end}}
+</div>
+{{if .NextCursor}}<p class="center"><a class="btn ghost" href="/?before={{.NextCursor}}">Older videos</a></p>{{end}}
+{{if .NextOffset}}<p class="center"><a class="btn ghost" href="/?sort=top&offset={{.NextOffset}}">More videos</a></p>{{end}}
+{{else}}
+<section class="empty">
+  <h2>No videos yet</h2>
+  <p>Be the first: <a href="/upload">upload a video</a>.</p>
+</section>
+{{end}}
+{{end}}

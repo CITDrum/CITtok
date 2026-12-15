@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"io/fs"
 	"path/filepath"
 	"testing"
 )
@@ -27,8 +28,9 @@ func TestOpenMigratesIdempotently(t *testing.T) {
 	if err := d.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if n != 1 {
-		t.Fatalf("schema_migrations rows = %d, want 1", n)
+	files, _ := fs.Glob(migrationFS, "migrations/*.sql")
+	if n != len(files) {
+		t.Fatalf("schema_migrations rows = %d, want %d", n, len(files))
 	}
 	for _, table := range []string{"videos", "reactions", "reports", "admin_sessions", "settings", "audit_log", "jobs"} {
 		var c int

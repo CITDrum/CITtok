@@ -108,12 +108,11 @@ Inside the container:
 
 ```sh
 apt update && apt full-upgrade -y
-apt install -y ffmpeg ca-certificates unattended-upgrades sqlite3
+apt install -y ffmpeg ca-certificates curl unattended-upgrades
 timedatectl set-timezone America/New_York     # your timezone; see `timedatectl list-timezones`
 ```
 
-`unattended-upgrades` installs Debian security updates automatically. `sqlite3` is only used for
-the optional backup script in step 8.
+`unattended-upgrades` installs Debian security updates automatically.
 
 Check ffmpeg works and has the H.264 encoder CITtok needs:
 
@@ -193,9 +192,10 @@ ones you are most likely to change:
 | `uploads_per_hour` | `5` | Upload limit per device |
 | `blocked_words` | `[]` | Extra words to block in titles, captions and nicknames (a built-in list is always on) |
 | `min_free_disk_mb` | `1024` | Uploads stop when free space drops below this |
+| `warn_free_disk_mb` | `10240` | The admin pages warn when free space drops below this |
+| `backup_dir` | `""` | Where `cittok backup` writes; empty means `/var/lib/cittok/backups`. See step 8 |
+| `backup_keep` | `7` | How many backup files to keep |
 | `secure_cookies` | `false` | Set `true` only if you put HTTPS in front |
-
-The settings after `secure_cookies` arrive with phase 1; older builds ignore them.
 
 Create the database and set the admin passcode (run as the `cittok` user so it owns the files):
 
@@ -261,10 +261,12 @@ source `192.168.1.0/24`, protocol `tcp`, dest. port `8080` (or `80`); then *Fire
 
 Everything CITtok stores (the SQLite database, converted videos and thumbnails) lives in
 `/var/lib/cittok`, which is the mount point volume. The config is `/etc/cittok/cittok.toml`.
+There are two good ways to back it up. Pick one as your main backup; using both is fine as long
+as CITtok's own backups don't end up inside the Proxmox backup (see the note in 8b).
 
-### Proxmox backups (recommended)
+### 8a. Proxmox backups of the whole container
 
-Back up the whole container, including the video volume, on a schedule:
+Restores the whole container in one step, OS and config included.
 *Datacenter → Backup → Add*
 
 - Selection: container `120`
@@ -288,6 +290,65 @@ vzdump 120 --mode snapshot --storage <backup-storage> --compress zstd
 Restore: *Backups* tab of the storage → select the file → *Restore*, or
 `pct restore 120 <backup-file> --storage local-lvm`.
 
+### 8b. CITtok's own backups
+
+`cittok backup` writes one `.tar` file with a consistent copy of the database plus every video
+and thumbnail, while CITtok keeps running. The admin **System** page has a *Back up now* button
+and lists backups with a Download link. Backups go to `backup_dir` and only the newest
+`backup_keep` (7) are kept.
+
+By default `backup_dir` is `/var/lib/cittok/backups`, on the same volume as the videos, so it
+won't survive that disk failing, and a Proxmox backup of the container would copy every video
+twice. Give backups their own mount point instead, on a different disk, and leave it out of
+Proxmox backups (`backup=0`). On the host:
+
+```sh
+pct set 120 --mp1 <other-storage>:200,mp=/mnt/backup,backup=0   # a storage on another disk
+```
+
+Or bind-mount a folder that already exists on the host, such as a mounted NAS share:
+`pct set 120 --mp1 /mnt/pve/nas/cittok,mp=/mnt/backup,backup=0`. In an unprivileged container,
+that host folder must be owned by the mapped user (`chown 100000:100000` on the host makes it
+root in the container, then `chown` it to `cittok` inside).
+
+Inside the container:
+
+```sh
+mkdir -p /mnt/backup/cittok && chown cittok:cittok /mnt/backup/cittok
+nano /etc/cittok/cittok.toml        # set: backup_dir = "/mnt/backup/cittok"
+
+# The services may only write where they're told to; allow the backup folder.
+for u in cittok cittok-backup; do
+  mkdir -p /etc/systemd/system/$u.service.d
+  printf '[Service]\nReadWritePaths=/mnt/backup/cittok\n' > /etc/systemd/system/$u.service.d/backup-dir.conf
+done
+
+# Nightly backup at about 02:30
+curl -fsSL https://raw.githubusercontent.com/CITDrum/CITtok/main/deploy/cittok-backup.service \
+  -o /etc/systemd/system/cittok-backup.service
+curl -fsSL https://raw.githubusercontent.com/CITDrum/CITtok/main/deploy/cittok-backup.timer \
+  -o /etc/systemd/system/cittok-backup.timer
+systemctl daemon-reload
+systemctl restart cittok
+systemctl enable --now cittok-backup.timer
+systemctl list-timers cittok-backup.timer       # shows the next run
+```
+
+Back up by hand: `runuser -u cittok -- cittok backup` (add `-db-only` for just the database,
+a few MB).
+
+Restore:
+
+```sh
+systemctl stop cittok
+runuser -u cittok -- cittok restore -force /mnt/backup/cittok/cittok-backup-20261215-023000.tar
+systemctl start cittok
+```
+
+Without `-force` it refuses to replace an existing database; with it, the old database is kept
+beside it. To move CITtok to a new container, install it there (steps 2 to 6, skipping
+`cittok init`), restore the backup, then start the service.
+
 ### Snapshots before changes
 
 Before an update, take a quick snapshot you can roll back to (LVM-thin and ZFS only):
@@ -298,42 +359,12 @@ pct rollback 120 before-update      # if something goes wrong
 pct delsnapshot 120 before-update   # once you are happy
 ```
 
-### App-level copy (optional)
-
-If you want a plain copy of the data somewhere else as well, this script makes a consistent
-copy of the database while CITtok keeps running, then copies the videos. Save it as
-`/usr/local/sbin/cittok-backup` and adjust `DEST` (for example an NFS or SMB share mounted in
-the container, or a host folder bind-mounted in).
-
-```sh
-#!/bin/sh
-set -eu
-SRC=/var/lib/cittok
-DEST=/mnt/backup/cittok
-mkdir -p "$DEST"
-sqlite3 "$SRC/cittok.db" ".backup '$DEST/cittok.db'"
-cp -a /etc/cittok/cittok.toml "$DEST/"
-for d in media thumbs; do
-  mkdir -p "$DEST/$d"
-  cp -au "$SRC/$d/." "$DEST/$d/"
-done
-```
-
-```sh
-chmod 755 /usr/local/sbin/cittok-backup
-echo '30 2 * * * root /usr/local/sbin/cittok-backup' > /etc/cron.d/cittok-backup
-```
-
-To restore from it: stop CITtok, copy `cittok.db`, `media/` and `thumbs/` back into
-`/var/lib/cittok`, `chown -R cittok:cittok /var/lib/cittok`, and start it again. Remove any
-`cittok.db-wal` and `cittok.db-shm` left from the old database first.
-
 ## 9. Updating
 
 **CITtok.** Database changes are applied automatically when the new version starts.
 
 ```sh
-# On the host: snapshot first
+# On the host: snapshot first (or, inside the container: runuser -u cittok -- cittok backup -db-only)
 pct snapshot 120 before-update
 
 # Build the new binary (step 4, Option A or B), then:
@@ -346,10 +377,11 @@ journalctl -u cittok -n 20
 ```
 
 With Option B, run `git pull && make build && install -m 755 bin/cittok /usr/local/bin/cittok`
-in `/opt/cittok-src`, then restart. Compare `deploy/cittok.toml` and `deploy/cittok.service` in
+in `/opt/cittok-src`, then restart. Compare `deploy/cittok.toml` and the `deploy/*.service` files in
 the new version with your copies, in case new settings were added.
 
-A video that was converting during the restart is picked up again when CITtok starts.
+A video that was converting during the restart is picked up again when CITtok starts. The admin
+System page shows the running version.
 
 **Debian.** `unattended-upgrades` covers security updates. Run `apt update && apt full-upgrade`
 now and then, and keep the Proxmox host itself updated.
@@ -360,9 +392,10 @@ now and then, and keep the Proxmox host itself updated.
 | --- | --- |
 | `cittok.service` fails with `status=226/NAMESPACE` | Nesting is off. On the host: `pct set 120 --features nesting=1`, then `pct reboot 120` |
 | Uploads stay "processing" | `journalctl -u cittok` for ffmpeg errors; check `ffmpeg -version` works in the container |
-| Uploads refused: not enough disk space | Grow the video volume on the host: `pct resize 120 mp0 +50G` (works while running) |
+| Uploads refused, or a low-disk warning on the admin pages | Grow the video volume on the host: `pct resize 120 mp0 +50G` (works while running) |
 | Conversions slow down other guests | Lower `--cpuunits` (step 2) or `--cores`; CITtok converts one video at a time |
 | Conversions are very slow | Give the container more cores: `pct set 120 --cores 4` |
 | Can't reach the site | `systemctl status cittok`; `ss -ltnp | grep cittok` to see the port; check the Proxmox firewall rules |
 | Forgot the admin passcode | `runuser -u cittok -- cittok passcode` |
 | Permission denied in `/var/lib/cittok` | `chown -R cittok:cittok /var/lib/cittok` |
+| Backup fails with "read-only file system" | The backup folder is missing from `ReadWritePaths` (step 8b) |

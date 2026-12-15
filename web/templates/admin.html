@@ -1,6 +1,57 @@
 {{define "content"}}
-<section class="card">
-  <h1>Review queue</h1>
-  <p>You are signed in. Pending videos will appear here once uploads are added in phase 1.</p>
+<section class="wide">
+  {{template "admintabs" .}}
+  {{if .AutoPublish}}<p class="muted">New videos are published automatically. Videos hidden by reports wait here for you to publish or reject.</p>{{end}}
+  {{if .Passthrough}}<p class="warn">ffmpeg isn't installed, so videos are stored without conversion and only MP4 or WebM files will play. Install ffmpeg for full support.</p>{{end}}
+  {{if .Videos}}
+  <div class="queue">
+    {{range .Videos}}
+    <article class="item">
+      <video src="/media/{{.ID}}" {{if .ThumbFile}}poster="/thumb/{{.ID}}"{{end}} controls preload="metadata" playsinline></video>
+      <div class="details">
+        {{if .OpenReports}}<p class="badge">Reported {{.OpenReports}}×</p>{{template "reasonlist" .ReportReasons}}{{end}}
+        <h2>{{if .Title}}{{.Title}}{{else}}<span class="muted">No title</span>{{end}}</h2>
+        {{if .Caption}}<p>{{.Caption}}</p>{{end}}
+        <p class="muted">{{if .Nickname}}@{{.Nickname}}{{else}}Anonymous{{end}} · {{ago .CreatedAt}}{{with duration .DurationS}} · {{.}}{{end}} · code {{.ID}}</p>
+        <form method="post" action="/admin/videos/{{.ID}}/status" class="buttons">
+          <input type="hidden" name="next" value="/admin">
+          <button name="action" value="approve" class="ok">Publish</button>
+          <button name="action" value="reject" class="no">Reject</button>
+          <a href="/admin/videos/{{.ID}}">Edit details</a>
+        </form>
+      </div>
+    </article>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="empty">Nothing needs review right now.</p>
+  {{end}}
+
+  {{if .Reported}}
+  <h2 class="section">Reported but still visible</h2>
+  <p class="muted">These have fewer reports than the hiding threshold. Keep them up to clear the reports, or remove them.</p>
+  <table class="list">
+    <thead><tr><th></th><th>Video</th><th>Reports</th><th></th></tr></thead>
+    <tbody>
+    {{range .Reported}}
+    <tr>
+      <td>{{if .ThumbFile}}<img src="/thumb/{{.ID}}" alt="" width="54">{{end}}</td>
+      <td><a href="/admin/videos/{{.ID}}">{{if .Title}}{{.Title}}{{else}}(no title){{end}}</a><br><span class="muted">{{if .Nickname}}@{{.Nickname}}{{else}}Anonymous{{end}} · {{.ID}}</span></td>
+      <td><strong>{{.OpenReports}}</strong>{{template "reasonlist" .ReportReasons}}</td>
+      <td>
+        <div class="buttons">
+          <form method="post" action="/admin/videos/{{.ID}}/dismiss" class="inline">
+            <input type="hidden" name="next" value="/admin"><button class="ok">Keep</button>
+          </form>
+          <form method="post" action="/admin/videos/{{.ID}}/status" class="inline">
+            <input type="hidden" name="next" value="/admin"><button name="action" value="remove" class="no">Remove</button>
+          </form>
+        </div>
+      </td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{end}}
 </section>
 {{end}}

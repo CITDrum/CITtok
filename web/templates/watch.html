@@ -1,0 +1,25 @@
+{{define "content"}}
+{{with .Video}}
+<article class="watch">
+  <div class="player">
+    <video src="/media/{{.ID}}" {{if .ThumbFile}}poster="/thumb/{{.ID}}"{{end}} controls autoplay loop playsinline></video>
+  </div>
+  <div class="watch-info">
+    {{if .Title}}<h1>{{.Title}}</h1>{{end}}
+    <p class="muted">{{if .Nickname}}@{{.Nickname}}{{else}}Anonymous{{end}} · {{ago .CreatedAt}}{{with duration .DurationS}} · {{.}}{{end}}</p>
+    {{if .Caption}}<p class="caption">{{.Caption}}</p>{{end}}
+    <div class="actions row" data-video="{{.ID}}">
+      {{$v := .}}
+      {{range emojis}}
+      <form method="post" action="/v/{{$v.ID}}/react" class="react">
+        <input type="hidden" name="emoji" value="{{.}}">
+        <button type="submit" class="emoji{{if index $v.Mine .}} on{{end}}" aria-label="React {{.}}">{{.}}<span class="count">{{with index $v.Reactions .}}{{.}}{{end}}</span></button>
+      </form>
+      {{end}}
+      <a class="flag" href="/v/{{.ID}}/report" data-report="{{.ID}}" title="Report this video">⚑ Report</a>
+    </div>
+    <p class="nav-links"><a href="/">← All videos</a> · <a href="/feed">Watch as a feed</a>{{if $.IsAdmin}} · <a href="/admin/videos/{{.ID}}">Edit</a>{{end}}</p>
+  </div>
+</article>
+{{end}}
+{{end}}

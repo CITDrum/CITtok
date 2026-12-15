@@ -1,0 +1,12 @@
+{{define "content"}}
+{{with .Video}}
+<section class="card narrow">
+  <h1>Report a video</h1>
+  <p class="muted">{{if .Title}}“{{.Title}}”{{else}}Video {{.ID}}{{end}}. What's wrong with it? The admin will take a look. Reports are anonymous.</p>
+  <form method="post" action="/v/{{.ID}}/report" class="report-reasons">
+    {{range $i, $r := reasons}}<label class="choice"><input type="radio" name="reason" value="{{$r}}"{{if eq $i 0}} checked{{end}}> {{$r}}</label>{{end}}
+    <div class="buttons"><button type="submit">Send report</button><a href="/v/{{.ID}}">Cancel</a></div>
+  </form>
+</section>
+{{end}}
+{{end}}
