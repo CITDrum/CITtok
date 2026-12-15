@@ -23,7 +23,7 @@ make run        # http://localhost:8080, admin at /admin
 make test
 ```
 
-See [docs/INSTALL.md](docs/INSTALL.md) for installing, backups and upgrades, and [docs/ADMIN.md](docs/ADMIN.md) for running it day to day.
+See [docs/INSTALL.md](docs/INSTALL.md) for installing, backups and upgrades, [docs/PROXMOX.md](docs/PROXMOX.md) for a Proxmox VE server, and [docs/ADMIN.md](docs/ADMIN.md) for running it day to day.
 
 ## Layout
 

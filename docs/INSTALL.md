@@ -3,6 +3,8 @@
 CITtok runs on any 64-bit Linux PC. It needs ffmpeg and one folder for data.
 Keep it on the classroom network: there are no user logins, so do not expose it to the internet.
 
+Running a Proxmox VE server? See [PROXMOX.md](PROXMOX.md) for a step-by-step guide using a small LXC container.
+
 ## Option 1: binary + systemd
 
 ```sh
