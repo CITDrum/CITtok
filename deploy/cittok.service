@@ -17,6 +17,7 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
+# If backup_dir is outside /var/lib/cittok, add it here too (space-separated).
 ReadWritePaths=/var/lib/cittok
 
 [Install]

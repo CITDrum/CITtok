@@ -30,8 +30,17 @@
     <input type="hidden" name="next" value="/admin/videos/{{.ID}}">
     {{if eq .Status "pending"}}<button name="action" value="approve" class="ok">Publish</button><button name="action" value="reject" class="no">Reject</button>{{end}}
     {{if eq .Status "approved"}}<button name="action" value="remove" class="no">Remove from feed</button>{{end}}
-    {{if or (eq .Status "rejected") (eq .Status "removed")}}<button name="action" value="restore" class="ok">Publish</button>{{end}}
+    {{if and .MediaFile (or (eq .Status "rejected") (eq .Status "removed"))}}<button name="action" value="restore" class="ok">Publish</button>{{end}}
   </form>
+  {{if or (eq .Status "rejected") (eq .Status "removed") (eq .Status "failed")}}
+  {{if or .MediaFile .ThumbFile .FileSize}}
+  <form method="post" action="/admin/videos/{{.ID}}/delete-files" class="buttons" data-confirm="Delete this video's files for good? It can't be published again.">
+    <input type="hidden" name="next" value="/admin/videos/{{.ID}}">
+    <button class="secondary">Delete files for good</button>
+    <span class="muted">Frees disk space. The video can't be published again.</span>
+  </form>
+  {{else}}<p class="muted">This video's files were deleted for good.</p>{{end}}
+  {{end}}
 </section>
 {{end}}
 {{end}}

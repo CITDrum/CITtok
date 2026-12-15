@@ -40,7 +40,10 @@
   <a {{if eq $st $s}}class="active"{{end}} href="/admin/videos?status={{$st}}">{{if eq $st "approved"}}published{{else}}{{$st}}{{end}} ({{index $c $st}})</a>
   {{end}}
   <a {{if eq .Title "Activity log"}}class="active"{{end}} href="/admin/log">Activity log</a>
+  <a {{if eq .Title "System"}}class="active"{{end}} href="/admin/system">System{{if .Disk.Low}} ⚠️{{end}}</a>
 </nav>
+{{if .Disk.Full}}<p class="warn danger"><strong>Storage is full.</strong> Only {{.Disk.FreeText}} is free, so new uploads are being refused. Remove old videos or add disk space. <a href="/admin/system">See storage</a></p>
+{{else if .Disk.Low}}<p class="warn"><strong>Storage is running low:</strong> {{.Disk.FreeText}} free of {{.Disk.TotalText}}. <a href="/admin/system">See storage</a></p>{{end}}
 {{end}}
 
 {{define "reasonlist"}}{{if .}}<ul class="reasons">{{range .}}<li>{{.Reason}}{{if gt .Count 1}} <span class="muted">×{{.Count}}</span>{{end}}</li>{{end}}</ul>{{end}}{{end}}

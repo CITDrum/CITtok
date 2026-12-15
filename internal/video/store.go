@@ -7,6 +7,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -260,8 +262,9 @@ func (s *Store) FillCounts(ctx context.Context, vs []*Video, visitor string) err
 func (s *Store) SetStatus(ctx context.Context, id, status, note string) error {
 	now := time.Now().Unix()
 	res, err := s.DB.ExecContext(ctx,
-		`UPDATE videos SET status = ?, reviewed_at = ? WHERE id = ? AND status NOT IN (?, ?)`,
-		status, now, id, StatusProcessing, StatusFailed)
+		`UPDATE videos SET status = ?, reviewed_at = ? WHERE id = ? AND status NOT IN (?, ?)
+		 AND (? NOT IN (?, ?) OR media_file <> '')`,
+		status, now, id, StatusProcessing, StatusFailed, status, StatusApproved, StatusPending)
 	if err != nil {
 		return err
 	}
@@ -472,4 +475,71 @@ func (s *Store) RemoveByUploader(ctx context.Context, id, visitor string) error 
 		return ErrNotFound
 	}
 	return db.Audit(ctx, s.DB, "removed_by_uploader", strings.ToUpper(id), "")
+}
+
+// PurgeableStatuses are the statuses whose files the admin can delete for good.
+var PurgeableStatuses = []string{StatusRejected, StatusRemoved, StatusFailed}
+
+// DeleteFiles deletes a removed, rejected or failed video's video file and
+// thumbnail to free disk space, as an admin action. The row stays (so the
+// activity log still makes sense) but the video can no longer be published.
+// It returns the bytes freed.
+func (s *Store) DeleteFiles(ctx context.Context, id, mediaDir, thumbDir, uploadDir string) (int64, error) {
+	v, err := s.Get(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	ok := false
+	for _, st := range PurgeableStatuses {
+		ok = ok || v.Status == st
+	}
+	if !ok {
+		return 0, ErrNotFound
+	}
+	var freed int64
+	del := func(p string) {
+		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
+			if os.Remove(p) == nil {
+				freed += st.Size()
+			}
+		}
+	}
+	if v.MediaFile != "" {
+		del(filepath.Join(mediaDir, filepath.Base(v.MediaFile)))
+	}
+	if v.ThumbFile != "" {
+		del(filepath.Join(thumbDir, filepath.Base(v.ThumbFile)))
+	}
+	if raws, _ := filepath.Glob(filepath.Join(uploadDir, v.ID+".*")); len(raws) > 0 {
+		for _, r := range raws {
+			del(r)
+		}
+	}
+	if _, err := s.DB.ExecContext(ctx,
+		`UPDATE videos SET media_file = '', thumb_file = '', file_size = 0 WHERE id = ?`, v.ID); err != nil {
+		return freed, err
+	}
+	return freed, db.Audit(ctx, s.DB, "files_deleted", v.ID, fmt.Sprintf("%.1f MB freed", float64(freed)/1e6))
+}
+
+// PurgeCandidates returns how many removed, rejected or failed videos still
+// have files on disk, and their total recorded size.
+func (s *Store) PurgeCandidates(ctx context.Context) (ids []string, bytes int64, err error) {
+	rows, err := s.DB.QueryContext(ctx,
+		`SELECT id, file_size FROM videos WHERE status IN (?, ?, ?) AND (media_file <> '' OR thumb_file <> '' OR file_size > 0)
+		 ORDER BY created_at`, StatusRejected, StatusRemoved, StatusFailed)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var n int64
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, 0, err
+		}
+		ids = append(ids, id)
+		bytes += n
+	}
+	return ids, bytes, rows.Err()
 }

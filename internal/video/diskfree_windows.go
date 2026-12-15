@@ -4,15 +4,21 @@ package video
 
 import "golang.org/x/sys/windows"
 
-// FreeBytes returns the free space available to this process on dir's disk.
-func FreeBytes(dir string) (uint64, error) {
+// DiskSpace returns the free space available to this process and the total
+// size of dir's disk, in bytes.
+func DiskSpace(dir string) (free, total uint64, err error) {
 	p, err := windows.UTF16PtrFromString(dir)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	var free uint64
-	if err := windows.GetDiskFreeSpaceEx(p, &free, nil, nil); err != nil {
-		return 0, err
+	if err := windows.GetDiskFreeSpaceEx(p, &free, &total, nil); err != nil {
+		return 0, 0, err
 	}
-	return free, nil
+	return free, total, nil
+}
+
+// FreeBytes returns the free space available to this process on dir's disk.
+func FreeBytes(dir string) (uint64, error) {
+	free, _, err := DiskSpace(dir)
+	return free, err
 }
