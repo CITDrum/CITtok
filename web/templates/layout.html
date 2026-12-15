@@ -2,16 +2,23 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{if .Title}}{{.Title}} · {{end}}{{.SiteName}}</title>
 <link rel="stylesheet" href="/static/style.css">
+{{block "head" .}}{{end}}
 </head>
-<body>
+<body class="{{block "bodyclass" .}}{{end}}">
 <header class="top">
   <a class="brand" href="/">{{.SiteName}}</a>
-  <nav>{{if .IsAdmin}}<a href="/admin">Review queue</a>
-    <form method="post" action="/admin/logout" class="inline"><button>Sign out</button></form>{{else}}<a href="/admin">Admin</a>{{end}}</nav>
+  <nav>
+    <a class="hide-narrow" href="/">Gallery</a>
+    <a href="/feed">Feed</a>
+    <a class="btn" href="/upload">＋ Upload</a>
+    {{if .IsAdmin}}<a href="/admin">Admin</a>
+    <form method="post" action="/admin/logout" class="inline"><button class="link">Sign out</button></form>{{else}}<a href="/admin">Admin</a>{{end}}
+  </nav>
 </header>
 <main>{{template "content" .}}</main>
+<script src="/static/app.js" defer></script>
 </body>
 </html>{{end}}

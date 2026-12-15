@@ -1,6 +1,39 @@
+{{define "bodyclass"}}feed-page{{end}}
 {{define "content"}}
+{{if .Notice}}<p class="toast">{{.Notice}}</p>{{end}}
+{{if .Videos}}
+<div class="feed" id="feed">
+  {{range .Videos}}
+  <section class="clip" id="v-{{.ID}}">
+    <video src="/media/{{.ID}}" {{if .ThumbFile}}poster="/thumb/{{.ID}}"{{end}} loop playsinline muted preload="none"></video>
+    <button class="sound" type="button" aria-label="Turn sound on">🔇</button>
+    <div class="overlay">
+      <div class="meta">
+        <p class="who">{{if .Nickname}}@{{.Nickname}}{{else}}Anonymous{{end}} · {{ago .CreatedAt}}</p>
+        {{if .Title}}<h2>{{.Title}}</h2>{{end}}
+        {{if .Caption}}<p class="caption">{{.Caption}}</p>{{end}}
+      </div>
+      <div class="actions">
+        {{$v := .}}
+        {{range emojis}}
+        <form method="post" action="/v/{{$v.ID}}/react" class="react">
+          <input type="hidden" name="emoji" value="{{.}}">
+          <button type="submit" class="emoji{{if index $v.Mine .}} on{{end}}" aria-label="React {{.}}">{{.}}<span class="count">{{with index $v.Reactions .}}{{.}}{{end}}</span></button>
+        </form>
+        {{end}}
+        <form method="post" action="/v/{{.ID}}/report" class="report">
+          <button type="submit" class="flag" aria-label="Report this video" title="Report">⚑</button>
+        </form>
+      </div>
+    </div>
+  </section>
+  {{end}}
+  {{if .NextCursor}}<a class="more" href="/feed?before={{.NextCursor}}">Load older videos</a>{{else}}<p class="end">You're all caught up.</p>{{end}}
+</div>
+{{else}}
 <section class="empty">
   <h1>No videos yet</h1>
-  <p>The feed and uploads arrive in phase 1. This page confirms the server is running.</p>
+  <p>Be the first: <a href="/upload">upload a video</a>.</p>
 </section>
+{{end}}
 {{end}}

@@ -17,3 +17,21 @@ min_free_disk_mb = 1024
 
 # Set to true only when CITtok is served over HTTPS (for example behind Caddy).
 secure_cookies = false
+
+# Paths to ffmpeg and ffprobe. Plain names are looked up in PATH.
+# Without ffmpeg, uploads are kept as-is and only MP4/WebM files will play.
+ffmpeg = "ffmpeg"
+ffprobe = "ffprobe"
+
+# Hold every new video for the admin to approve before it is published.
+# By default videos are published as soon as they finish processing.
+require_approval = false
+
+# Hide a published video once this many different devices report it.
+report_threshold = 3
+
+# Uploads allowed per device per hour.
+uploads_per_hour = 5
+
+# Extra words to block in titles, captions and nicknames (a built-in list is always on).
+blocked_words = []

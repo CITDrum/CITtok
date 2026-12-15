@@ -1,0 +1,27 @@
+{{define "content"}}
+{{with .Video}}
+<section class="card">
+  <p><a href="/admin/videos">← All videos</a>{{if eq .Status "approved"}} · <a href="/v/{{.ID}}">View</a>{{end}}</p>
+  <h1>Edit video <span class="muted code">{{.ID}}</span></h1>
+  {{if $.Notice}}<p class="notice">{{$.Notice}}</p>{{end}}
+  {{if $.Error}}<p class="error">{{$.Error}}</p>{{end}}
+  {{if .MediaFile}}<video src="/media/{{.ID}}" {{if .ThumbFile}}poster="/thumb/{{.ID}}"{{end}} controls preload="metadata" playsinline class="preview"></video>{{end}}
+  <p class="muted">Status: <strong>{{.Status}}</strong> · uploaded {{ago .CreatedAt}}{{with duration .DurationS}} · {{.}}{{end}}{{if .EditedAt}} · edited {{ago .EditedAt}}{{end}}</p>
+  <form method="post" action="/admin/videos/{{.ID}}">
+    <label for="title">Title</label>
+    <input id="title" name="title" maxlength="80" value="{{.Title}}">
+    <label for="caption">Caption</label>
+    <textarea id="caption" name="caption" maxlength="300" rows="3">{{.Caption}}</textarea>
+    <label for="nickname">Nickname <span class="muted">(blank = anonymous)</span></label>
+    <input id="nickname" name="nickname" maxlength="30" value="{{.Nickname}}">
+    <button type="submit">Save details</button>
+  </form>
+  <form method="post" action="/admin/videos/{{.ID}}/status" class="buttons spaced">
+    <input type="hidden" name="next" value="/admin/videos/{{.ID}}">
+    {{if eq .Status "pending"}}<button name="action" value="approve" class="ok">Publish</button><button name="action" value="reject" class="no">Reject</button>{{end}}
+    {{if eq .Status "approved"}}<button name="action" value="remove" class="no">Remove from feed</button>{{end}}
+    {{if or (eq .Status "rejected") (eq .Status "removed")}}<button name="action" value="restore" class="ok">Publish</button>{{end}}
+  </form>
+</section>
+{{end}}
+{{end}}
