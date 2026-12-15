@@ -1,0 +1,19 @@
+[Unit]
+Description=CITtok nightly backup
+After=cittok.service
+
+[Service]
+Type=oneshot
+User=cittok
+Group=cittok
+# Writes cittok-backup-<date>.tar into backup_dir (default /var/lib/cittok/backups)
+# and keeps the newest backup_keep files. CITtok keeps running meanwhile.
+ExecStart=/usr/local/bin/cittok -config /etc/cittok/cittok.toml backup
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+# Add your backup_dir here if it is outside /var/lib/cittok, e.g. /mnt/backup/cittok
+ReadWritePaths=/var/lib/cittok

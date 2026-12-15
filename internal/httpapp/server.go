@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sync"
 	"time"
 
 	"github.com/CITDrum/CITtok/internal/admin"
@@ -48,6 +49,15 @@ type Server struct {
 	Reports   *admin.Limiter // reports per device
 	ReportsIP *admin.Limiter // reports per network address
 	Log       *slog.Logger
+	// Version is shown on the System page.
+	Version string
+	// BaseCtx ends when the server shuts down; background backups use it.
+	BaseCtx context.Context
+
+	uploadLocks   sync.Map // resumable upload token -> *sync.Mutex
+	backupMu      sync.Mutex
+	backupRunning string // "full" or "db" while a backup started from the web runs
+	backupErr     string
 
 	pages    map[string]*template.Template
 	assetVer string // changes whenever the embedded CSS or JS changes
@@ -81,6 +91,8 @@ func New(cfg config.Config, d *sql.DB, worker *video.Worker, log *slog.Logger) (
 		"reasons":  func() []string { return video.ReportReasons },
 		"action":   actionLabel,
 		"add":      func(a, b int) int { return a + b },
+		"bytes":    fmtBytes,
+		"minutes":  fmtMinutes,
 		"total": func(m map[string]int) int {
 			n := 0
 			for _, v := range m {
@@ -96,7 +108,7 @@ func New(cfg config.Config, d *sql.DB, worker *video.Worker, log *slog.Logger) (
 	}
 	s.assetVer = hex.EncodeToString(h.Sum(nil))[:10]
 	for _, p := range []string{"gallery", "watch", "feed", "upload", "status", "login", "admin", "admin_list", "edit",
-		"report", "mine", "audit"} {
+		"report", "mine", "audit", "system"} {
 		t, err := template.New("").Funcs(funcs).ParseFS(web.Templates,
 			"templates/layout.html", "templates/"+p+".html")
 		if err != nil {
@@ -120,6 +132,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v/{id}", s.watch)
 	mux.HandleFunc("GET /upload", s.uploadForm)
 	mux.HandleFunc("POST /upload", s.upload)
+	mux.HandleFunc("POST /upload/sessions", s.startUpload)
+	mux.HandleFunc("GET /upload/sessions/{token}", s.uploadOffset)
+	mux.HandleFunc("PUT /upload/sessions/{token}", s.uploadChunk)
+	mux.HandleFunc("POST /upload/sessions/{token}/finish", s.finishUpload)
+	mux.HandleFunc("DELETE /upload/sessions/{token}", s.cancelUpload)
 	mux.HandleFunc("GET /status/{id}", s.status)
 	mux.HandleFunc("GET /media/{id}", s.media)
 	mux.HandleFunc("GET /thumb/{id}", s.thumb)
@@ -139,6 +156,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /admin/videos/{id}/status", s.requireAdmin(s.changeStatus))
 	mux.HandleFunc("POST /admin/videos/{id}/dismiss", s.requireAdmin(s.dismissReports))
 	mux.HandleFunc("GET /admin/log", s.requireAdmin(s.auditLog))
+	mux.HandleFunc("GET /admin/system", s.requireAdmin(s.systemPage))
+	mux.HandleFunc("POST /admin/system/backup", s.requireAdmin(s.startBackup))
+	mux.HandleFunc("GET /admin/system/backups/{name}", s.requireAdmin(s.downloadBackup))
+	mux.HandleFunc("POST /admin/system/purge", s.requireAdmin(s.purgeAll))
+	mux.HandleFunc("POST /admin/videos/{id}/delete-files", s.requireAdmin(s.deleteFiles))
 
 	return s.securityHeaders(s.sameOrigin(s.visitor(mux)))
 }
@@ -165,6 +187,8 @@ type pageData struct {
 	Passthrough bool
 	AutoPublish bool
 	Form        map[string]string
+	System      *SystemInfo
+	Disk        DiskInfo // filled on admin pages for the storage warning
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page string, d pageData) {
@@ -172,6 +196,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	d.AssetVer = s.assetVer
 	if r != nil && !d.IsAdmin {
 		d.IsAdmin = s.isAdmin(r)
+	}
+	if d.IsAdmin {
+		d.Disk = s.disk()
 	}
 	var buf bytes.Buffer
 	if err := s.pages[page].ExecuteTemplate(&buf, "layout", d); err != nil {
@@ -322,6 +349,10 @@ var actionLabels = map[string]string{
 	"removed_by_uploader": "Removed by uploader",
 	"passcode_changed":    "Passcode changed",
 	"signed_in":           "Admin signed in",
+	"backup_created":      "Backup written",
+	"disk_low":            "Storage running low",
+	"disk_ok":             "Storage OK again",
+	"files_deleted":       "Files deleted for good",
 }
 
 func actionLabel(a string) string {
@@ -342,6 +373,17 @@ func fmtDuration(sec float64) string {
 		return fmt.Sprintf("%d:%02d:%02d", t/3600, t/60%60, t%60)
 	}
 	return fmt.Sprintf("%d:%02d", t/60, t%60)
+}
+
+// fmtMinutes turns a number of minutes into "about 12 hours" style text.
+func fmtMinutes(m int) string {
+	switch {
+	case m < 120:
+		return fmt.Sprintf("about %d minutes", m)
+	case m < 48*60:
+		return fmt.Sprintf("about %d hours", m/60)
+	}
+	return fmt.Sprintf("about %d days", m/60/24)
 }
 
 func fmtAgo(t time.Time) string {

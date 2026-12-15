@@ -15,6 +15,18 @@ session_ttl = "12h"
 # Uploads are refused when free disk space drops below this many MB.
 min_free_disk_mb = 1024
 
+# The admin pages show a warning (and the activity log notes it) when free
+# disk space drops below this many MB.
+warn_free_disk_mb = 10240
+
+# Where backups are written by `cittok backup` and the admin "Back up now"
+# button. Empty means a "backups" folder inside data_dir. A different disk
+# (USB drive, NAS mount) is safer.
+backup_dir = ""
+
+# How many backup files to keep; older ones are deleted. 0 keeps them all.
+backup_keep = 7
+
 # Set to true only when CITtok is served over HTTPS (for example behind Caddy).
 secure_cookies = false
 

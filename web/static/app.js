@@ -121,39 +121,166 @@
     setTimeout(function () { t.remove(); }, 3500);
   }
 
-  // ----- Upload: show progress for big files -----
+  // ----- Upload: send big videos in chunks that survive a dropped
+  // connection. If the page is reloaded, picking the same file again carries
+  // on where it stopped. Without fetch/File.slice the form posts normally.
   var up = document.getElementById("upload-form");
-  if (up && window.XMLHttpRequest) {
+  if (up && window.fetch && window.Blob && Blob.prototype.slice && window.localStorage) {
+    var bar = document.getElementById("progress");
+    var btn = up.querySelector("button[type=submit]");
+    var info = document.createElement("p");
+    info.className = "upload-status";
+    info.setAttribute("aria-live", "polite");
+    bar.parentNode.insertBefore(info, bar.nextSibling);
+
+    var busy = false;
+    window.addEventListener("beforeunload", function (e) {
+      if (busy) { e.preventDefault(); e.returnValue = ""; }
+    });
+
     up.addEventListener("submit", function (e) {
+      var file = up.querySelector("input[type=file]").files[0];
+      if (!file) return; // let the browser show "please choose a file"
       e.preventDefault();
-      var bar = document.getElementById("progress");
-      var btn = up.querySelector("button[type=submit]");
-      bar.hidden = false;
+      busy = true;
       btn.disabled = true;
       btn.textContent = "Uploading…";
-      var xhr = new XMLHttpRequest();
-      xhr.open("POST", up.action);
-      xhr.upload.onprogress = function (ev) {
-        if (ev.lengthComputable) bar.value = Math.round((ev.loaded / ev.total) * 100);
-      };
-      xhr.onload = function () {
-        // The server redirects to the status page on success, or returns the
-        // form with an error message.
-        if (xhr.responseURL && xhr.responseURL.indexOf("/status/") !== -1) {
-          window.location.href = xhr.responseURL;
-        } else {
-          document.open();
-          document.write(xhr.responseText);
-          document.close();
-        }
-      };
-      xhr.onerror = function () {
+      bar.hidden = false;
+      bar.value = 0;
+      upload(file).then(function (url) {
+        busy = false;
+        window.location.href = url;
+      }, function (err) {
+        busy = false;
         btn.disabled = false;
         btn.textContent = "Upload";
+        info.textContent = "";
         bar.hidden = true;
-        toast("The upload was interrupted. Please try again.");
-      };
-      xhr.send(new FormData(up));
+        showError(err.message || "The upload didn't work. Please try again.");
+      });
     });
+
+    var key = function (f) { return "cittok-upload:" + f.name + ":" + f.size + ":" + f.lastModified; };
+
+    function showError(msg) {
+      var p = up.parentNode.querySelector(".error");
+      if (!p) {
+        p = document.createElement("p");
+        p.className = "error";
+        up.parentNode.insertBefore(p, up);
+      }
+      p.textContent = msg;
+      p.scrollIntoView({ block: "center" });
+    }
+
+    function api(method, url, body, headers) {
+      headers = headers || {};
+      headers.Accept = "application/json";
+      return fetch(url, { method: method, body: body, headers: headers, credentials: "same-origin" })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (data) {
+            data.httpStatus = r.status;
+            return data;
+          });
+        });
+    }
+
+    function mb(n) {
+      return n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : Math.round(n / 1e6) + " MB";
+    }
+
+    function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+
+    // start resumes an earlier upload of the same file, or begins a new one.
+    function start(file) {
+      var token = localStorage.getItem(key(file));
+      var fresh = function () {
+        var body = new FormData();
+        ["title", "caption", "nickname"].forEach(function (n) { body.append(n, up.elements[n].value); });
+        body.append("filename", file.name);
+        body.append("type", file.type);
+        body.append("size", String(file.size));
+        return api("POST", "/upload/sessions", body).then(function (d) {
+          if (!d.token) throw new Error(d.error || "The upload didn't start. Please try again.");
+          localStorage.setItem(key(file), d.token);
+          d.resumed = false;
+          return d;
+        });
+      };
+      if (!token) return fresh();
+      return api("GET", "/upload/sessions/" + encodeURIComponent(token)).then(function (d) {
+        if (d.httpStatus !== 200 || d.size !== file.size) {
+          localStorage.removeItem(key(file));
+          return fresh();
+        }
+        d.token = token;
+        d.resumed = d.offset > 0;
+        return d;
+      });
+    }
+
+    function upload(file) {
+      var t0 = Date.now(), sent0 = 0;
+      return start(file).then(function (s) {
+        var offset = s.offset, chunk = s.chunk || 8388608, failures = 0;
+        var url = "/upload/sessions/" + encodeURIComponent(s.token);
+        if (s.resumed) { sent0 = offset; }
+        var progress = function (note) {
+          bar.value = file.size ? Math.floor((offset / file.size) * 100) : 100;
+          var rate = (offset - sent0) / Math.max(1, (Date.now() - t0) / 1000);
+          var left = rate > 0 ? Math.ceil((file.size - offset) / rate) : 0;
+          var eta = left > 90 ? "about " + Math.round(left / 60) + " min left" : left > 0 ? "about " + left + " s left" : "";
+          info.textContent = (note ? note + " " : "") + mb(offset) + " of " + mb(file.size) +
+            (eta && !note ? " · " + eta : "");
+        };
+        progress(s.resumed ? "Picking up where it stopped:" : "");
+
+        var step = function () {
+          if (offset >= file.size) {
+            info.textContent = "Finishing…";
+            return api("POST", url + "/finish").then(function (d) {
+              if (d.url) { localStorage.removeItem(key(file)); return d.url; }
+              if (d.httpStatus === 409 && typeof d.offset === "number") { offset = d.offset; return step(); }
+              throw new Error(d.error || "The upload didn't finish. Please try again.");
+            });
+          }
+          var piece = file.slice(offset, Math.min(file.size, offset + chunk));
+          return api("PUT", url + "?offset=" + offset, piece, { "Content-Type": "application/octet-stream" })
+            .then(function (d) {
+              if (typeof d.offset === "number" && (d.httpStatus === 200 || d.httpStatus === 409)) {
+                offset = d.offset;
+                failures = 0;
+                progress("");
+                return step();
+              }
+              if (d.httpStatus === 404) localStorage.removeItem(key(file));
+              if (d.httpStatus >= 400 && d.httpStatus < 500 && d.httpStatus !== 408 && d.httpStatus !== 429) {
+                throw new Error(d.error || "The upload didn't work. Please try again.");
+              }
+              if (d.httpStatus === 507) throw new Error(d.error);
+              throw new Error("retry");
+            })
+            .catch(function (err) {
+              if (err.message !== "retry" && !(err instanceof TypeError)) throw err;
+              // Network trouble: wait, ask the server how much it has, go on.
+              failures++;
+              if (failures > 40) throw new Error("Lost the connection to the server. Pick the same file again later to carry on.");
+              var delay = Math.min(30000, 1000 * Math.pow(2, Math.min(failures - 1, 5)));
+              info.textContent = "Connection lost. Trying again in " + Math.round(delay / 1000) + " s… (" + mb(offset) + " of " + mb(file.size) + " saved)";
+              return wait(delay).then(function () {
+                return api("GET", url).then(function (d) {
+                  if (d.httpStatus === 404) {
+                    localStorage.removeItem(key(file));
+                    throw new Error(d.error || "That upload has expired. Please start again.");
+                  }
+                  if (typeof d.offset === "number") offset = d.offset;
+                  return step();
+                }, function () { return step(); });
+              });
+            });
+        };
+        return step();
+      });
+    }
   }
 })();

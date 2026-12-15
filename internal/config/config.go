@@ -24,6 +24,13 @@ type Config struct {
 	SessionTTL Duration `toml:"session_ttl"`
 	// MinFreeDiskMB: uploads are refused when free disk space falls below this.
 	MinFreeDiskMB int64 `toml:"min_free_disk_mb"`
+	// WarnFreeDiskMB: the admin pages warn when free disk space falls below this.
+	WarnFreeDiskMB int64 `toml:"warn_free_disk_mb"`
+	// BackupDir is where `cittok backup` and the admin "Back up now" button
+	// write backup files. Empty means a "backups" folder inside DataDir.
+	BackupDir string `toml:"backup_dir"`
+	// BackupKeep is how many backup files to keep; older ones are deleted.
+	BackupKeep int `toml:"backup_keep"`
 	// SecureCookies sets the Secure flag on cookies; enable when served over HTTPS.
 	SecureCookies bool `toml:"secure_cookies"`
 	// FFmpeg and FFprobe are the tool paths; plain names are looked up in PATH.
@@ -63,6 +70,8 @@ func Defaults() Config {
 		SiteName:        "CITtok",
 		SessionTTL:      Duration{12 * time.Hour},
 		MinFreeDiskMB:   1024,
+		WarnFreeDiskMB:  10240,
+		BackupKeep:      7,
 		FFmpeg:          "ffmpeg",
 		FFprobe:         "ffprobe",
 		ReportThreshold: 3,
@@ -92,6 +101,9 @@ func Load(path string) (Config, error) {
 	if v := os.Getenv("CITTOK_FFMPEG"); v != "" {
 		c.FFmpeg = v
 	}
+	if v := os.Getenv("CITTOK_BACKUP_DIR"); v != "" {
+		c.BackupDir = v
+	}
 	if v := os.Getenv("CITTOK_FFPROBE"); v != "" {
 		c.FFprobe = v
 	}
@@ -105,11 +117,25 @@ func Load(path string) (Config, error) {
 	if c.UploadsPerHour <= 0 {
 		c.UploadsPerHour = d.UploadsPerHour
 	}
+	if c.WarnFreeDiskMB < c.MinFreeDiskMB {
+		c.WarnFreeDiskMB = c.MinFreeDiskMB
+	}
+	if c.BackupKeep < 0 {
+		c.BackupKeep = 0
+	}
 	return c, nil
 }
 
 // DBPath is the SQLite database file inside DataDir.
 func (c Config) DBPath() string { return filepath.Join(c.DataDir, "cittok.db") }
+
+// BackupPath is where backups are written.
+func (c Config) BackupPath() string {
+	if c.BackupDir != "" {
+		return c.BackupDir
+	}
+	return filepath.Join(c.DataDir, "backups")
+}
 
 // EnsureDirs creates the data directory layout.
 func (c Config) EnsureDirs() error {

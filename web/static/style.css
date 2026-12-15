@@ -172,3 +172,11 @@ nav a, nav .btn { white-space: nowrap; }
   nav { gap: .6rem; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
 }
+
+/* Phase 3: storage meter and warnings */
+.warn.danger { background: #e539352a; border-color: var(--no); }
+.meter { height: .75rem; border-radius: 999px; background: var(--line); overflow: hidden; margin: .5rem 0; max-width: 32rem; }
+.meter span { display: block; height: 100%; background: var(--ok); }
+.meter.low span { background: #f9a825; }
+.meter.full span { background: var(--no); }
+.upload-status { margin: -.5rem 0 1rem; font-size: .9rem; color: var(--muted); }
