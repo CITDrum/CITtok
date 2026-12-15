@@ -98,9 +98,11 @@ func waitStatus(t *testing.T, s *Server, id, want string) *video.Video {
 	return nil
 }
 
+// With require_approval on, uploads wait in the review queue.
 func TestUploadApproveReactReport(t *testing.T) {
 	clip := makeClip(t)
 	s, ts := newTestServer(t)
+	s.Worker.AutoPublish = false
 	s.Cfg.ReportThreshold = 2
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -139,7 +141,7 @@ func TestUploadApproveReactReport(t *testing.T) {
 	}
 	postForm(t, adminC, ts.URL+"/admin/videos/"+id+"/status", url.Values{"action": {"approve"}})
 
-	if body := get(t, student, ts.URL+"/"); !strings.Contains(body, "v-"+id) || !strings.Contains(body, "our science project") {
+	if body := get(t, student, ts.URL+"/feed"); !strings.Contains(body, "v-"+id) || !strings.Contains(body, "our science project") {
 		t.Fatal("approved video not in feed")
 	}
 	if r, _ := student.Get(ts.URL + "/media/" + id); r.StatusCode != http.StatusOK || r.Header.Get("Content-Type") != "video/mp4" {
@@ -170,11 +172,45 @@ func TestUploadApproveReactReport(t *testing.T) {
 	if data["hidden"] != true {
 		t.Fatal("video not hidden after reaching the report threshold")
 	}
-	if body := get(t, student, ts.URL+"/"); strings.Contains(body, "v-"+id) {
+	if body := get(t, student, ts.URL+"/feed"); strings.Contains(body, "v-"+id) {
 		t.Fatal("reported video still in feed")
+	}
+	if body := get(t, student, ts.URL+"/"); strings.Contains(body, "/v/"+id) {
+		t.Fatal("reported video still in gallery")
 	}
 	if body := get(t, adminC, ts.URL+"/admin"); !strings.Contains(body, "Reported 2×") {
 		t.Fatal("review queue does not flag the reported video")
+	}
+}
+
+// By default, videos are published as soon as they are processed and show
+// up in the gallery, on their own page and in the swipe feed.
+func TestAutoPublishGalleryAndFeed(t *testing.T) {
+	clip := makeClip(t)
+	s, ts := newTestServer(t)
+	s.Worker.AutoPublish = true
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go s.Worker.Run(ctx)
+
+	c := newClient(t)
+	res := doUpload(t, c, ts.URL, map[string]string{"title": "Lava lamp", "nickname": "kai"}, "clip.mp4", clip)
+	res.Body.Close()
+	id := strings.TrimPrefix(res.Request.URL.Path, "/status/")
+	waitStatus(t, s, id, video.StatusApproved)
+
+	gallery := get(t, c, ts.URL+"/")
+	if !strings.Contains(gallery, `href="/v/`+id+`"`) || !strings.Contains(gallery, "Lava lamp") || !strings.Contains(gallery, "/thumb/"+id) {
+		t.Fatal("published video not in gallery")
+	}
+	if page := get(t, c, ts.URL+"/v/"+id); !strings.Contains(page, "/media/"+id) || !strings.Contains(page, "@kai") {
+		t.Fatal("video page missing player or nickname")
+	}
+	if feed := get(t, c, ts.URL+"/feed"); !strings.Contains(feed, "v-"+id) {
+		t.Fatal("published video not in swipe feed")
+	}
+	if r, _ := c.Get(ts.URL + "/v/NOPE1234"); r.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown video page = %d", r.StatusCode)
 	}
 }
 

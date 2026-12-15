@@ -90,6 +90,7 @@ func serve(cfg config.Config, log *slog.Logger) error {
 	defer d.Close()
 
 	worker := video.NewWorker(d, cfg.DataDir, cfg.FFmpeg, cfg.FFprobe, log)
+	worker.AutoPublish = !cfg.RequireApproval
 	go worker.Run(ctx)
 
 	app, err := httpapp.New(cfg, d, worker, log)

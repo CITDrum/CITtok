@@ -42,36 +42,38 @@
         x.setAttribute("aria-label", muted ? "Turn sound on" : "Turn sound off");
       });
     });
-
-    // Reactions without reloading the page.
-    feed.addEventListener("submit", function (e) {
-      var form = e.target;
-      if (form.classList.contains("react")) {
-        e.preventDefault();
-        post(form).then(function (data) {
-          var actions = form.closest(".actions");
-          actions.querySelectorAll("form.react").forEach(function (f) {
-            var emoji = f.querySelector("input[name=emoji]").value;
-            var n = data.counts[emoji] || 0;
-            f.querySelector(".count").textContent = n ? n : "";
-          });
-          form.querySelector("button").classList.toggle("on", data.on);
-        });
-      } else if (form.classList.contains("report")) {
-        e.preventDefault();
-        if (!window.confirm("Report this video to the admin?")) return;
-        post(form).then(function (data) {
-          if (data.hidden) {
-            form.closest(".clip").remove();
-            toast("Thanks. That video is hidden until the admin reviews it.");
-          } else {
-            form.querySelector("button").disabled = true;
-            toast("Thanks. The admin will take a look.");
-          }
-        });
-      }
-    });
   }
+
+  // Reactions and reports without reloading the page (feed and video pages).
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    if (form.classList.contains("react")) {
+      e.preventDefault();
+      post(form).then(function (data) {
+        var actions = form.closest(".actions");
+        actions.querySelectorAll("form.react").forEach(function (f) {
+          var emoji = f.querySelector("input[name=emoji]").value;
+          var n = data.counts[emoji] || 0;
+          f.querySelector(".count").textContent = n ? n : "";
+        });
+        form.querySelector("button").classList.toggle("on", data.on);
+      });
+    } else if (form.classList.contains("report")) {
+      e.preventDefault();
+      if (!window.confirm("Report this video to the admin?")) return;
+      post(form).then(function (data) {
+        if (data.hidden) {
+          var clip = form.closest(".clip");
+          if (!clip) { window.location.href = "/?notice=hidden"; return; }
+          clip.remove();
+          toast("Thanks. That video is hidden until the admin reviews it.");
+        } else {
+          form.querySelector("button").disabled = true;
+          toast("Thanks. The admin will take a look.");
+        }
+      });
+    }
+  });
 
   function post(form) {
     return fetch(form.action, {

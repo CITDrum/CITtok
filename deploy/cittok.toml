@@ -23,7 +23,11 @@ secure_cookies = false
 ffmpeg = "ffmpeg"
 ffprobe = "ffprobe"
 
-# Hide an approved video once this many different devices report it.
+# Hold every new video for the admin to approve before it is published.
+# By default videos are published as soon as they finish processing.
+require_approval = false
+
+# Hide a published video once this many different devices report it.
 report_threshold = 3
 
 # Uploads allowed per device per hour.

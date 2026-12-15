@@ -3,14 +3,14 @@
 <section class="card narrow center">
   {{with .Video}}
   {{if eq .Status "processing"}}<h1>Processing…</h1><p>Your video is being prepared. This page updates by itself.</p>
-  {{else if eq .Status "pending"}}<h1>Uploaded!</h1><p>Your video is waiting for the admin to approve it.</p>
-  {{else if eq .Status "approved"}}<h1>It's live 🎉</h1><p><a href="/#v-{{.ID}}">See it in the feed</a>.</p>
+  {{else if eq .Status "pending"}}<h1>Uploaded!</h1><p>Your video is waiting for the admin to check it.</p>
+  {{else if eq .Status "approved"}}<h1>It's live 🎉</h1><p><a href="/v/{{.ID}}">Watch it</a> or <a href="/">see the gallery</a>.</p>
   {{else if eq .Status "rejected"}}<h1>Not approved</h1><p>The admin didn't approve this video.</p>
   {{else if eq .Status "removed"}}<h1>Removed</h1><p>The admin removed this video from the feed.</p>
   {{else if eq .Status "failed"}}<h1>Something went wrong</h1><p>This video couldn't be processed. Try a different file.</p>
   {{end}}
   <p class="muted">Video code: <strong class="code">{{.ID}}</strong><br>Bookmark this page to check on it later.</p>
   {{end}}
-  <p><a class="btn" href="/upload">Upload another</a> <a href="/">Back to the feed</a></p>
+  <p><a class="btn" href="/upload">Upload another</a> <a href="/">Back to the gallery</a></p>
 </section>
 {{end}}

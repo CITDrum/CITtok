@@ -11,8 +11,10 @@
 <header class="top">
   <a class="brand" href="/">{{.SiteName}}</a>
   <nav>
+    <a href="/">Gallery</a>
+    <a href="/feed">Feed</a>
     <a class="btn" href="/upload">＋ Upload</a>
-    {{if .IsAdmin}}<a href="/admin">Review</a>
+    {{if .IsAdmin}}<a href="/admin">Admin</a>
     <form method="post" action="/admin/logout" class="inline"><button class="link">Sign out</button></form>{{else}}<a href="/admin">Admin</a>{{end}}
   </nav>
 </header>

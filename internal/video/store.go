@@ -150,7 +150,7 @@ func (s *Store) List(ctx context.Context, status string, before int64, limit int
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return out, s.fillCounts(ctx, out, visitor)
+	return out, s.FillCounts(ctx, out, visitor)
 }
 
 // ListForReview returns pending videos, oldest first.
@@ -172,7 +172,7 @@ func (s *Store) ListForReview(ctx context.Context) ([]*Video, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return out, s.fillCounts(ctx, out, "")
+	return out, s.FillCounts(ctx, out, "")
 }
 
 // CountByStatus returns how many videos are in each status.
@@ -194,7 +194,9 @@ func (s *Store) CountByStatus(ctx context.Context) (map[string]int, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) fillCounts(ctx context.Context, vs []*Video, visitor string) error {
+// FillCounts loads reaction counts, the visitor's own reactions and open
+// report counts for each video.
+func (s *Store) FillCounts(ctx context.Context, vs []*Video, visitor string) error {
 	for _, v := range vs {
 		v.Reactions = map[string]int{}
 		v.Mine = map[string]bool{}

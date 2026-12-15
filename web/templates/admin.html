@@ -1,13 +1,14 @@
 {{define "content"}}
 <section class="wide">
   <nav class="tabs">
-    <a class="active" href="/admin">Review queue ({{index .Counts "pending"}})</a>
-    <a href="/admin/videos?status=approved">Approved ({{index .Counts "approved"}})</a>
+    <a class="active" href="/admin">Needs review ({{index .Counts "pending"}})</a>
+    <a href="/admin/videos?status=approved">Published ({{index .Counts "approved"}})</a>
     <a href="/admin/videos?status=rejected">Rejected ({{index .Counts "rejected"}})</a>
     <a href="/admin/videos?status=removed">Removed ({{index .Counts "removed"}})</a>
     <a href="/admin/videos?status=processing">Processing ({{index .Counts "processing"}})</a>
     <a href="/admin/videos?status=failed">Failed ({{index .Counts "failed"}})</a>
   </nav>
+  {{if .AutoPublish}}<p class="muted">New videos are published automatically. Videos hidden by reports wait here for you to publish or reject.</p>{{end}}
   {{if .Passthrough}}<p class="warn">ffmpeg isn't installed, so videos are stored without conversion and only MP4 or WebM files will play. Install ffmpeg for full support.</p>{{end}}
   {{if .Videos}}
   <div class="queue">
@@ -21,7 +22,7 @@
         <p class="muted">{{if .Nickname}}@{{.Nickname}}{{else}}Anonymous{{end}} · {{ago .CreatedAt}}{{with duration .DurationS}} · {{.}}{{end}} · code {{.ID}}</p>
         <form method="post" action="/admin/videos/{{.ID}}/status" class="buttons">
           <input type="hidden" name="next" value="/admin">
-          <button name="action" value="approve" class="ok">Approve</button>
+          <button name="action" value="approve" class="ok">Publish</button>
           <button name="action" value="reject" class="no">Reject</button>
           <a href="/admin/videos/{{.ID}}">Edit details</a>
         </form>
@@ -30,7 +31,7 @@
     {{end}}
   </div>
   {{else}}
-  <p class="empty">Nothing to review. New uploads will show up here.</p>
+  <p class="empty">Nothing needs review right now.</p>
   {{end}}
 </section>
 {{end}}

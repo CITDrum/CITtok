@@ -46,7 +46,7 @@ func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastRe
 
 func TestPublicPages(t *testing.T) {
 	_, ts := newTestServer(t)
-	for _, path := range []string{"/", "/healthz", "/static/style.css", "/static/app.js", "/admin", "/upload"} {
+	for _, path := range []string{"/", "/feed", "/healthz", "/static/style.css", "/static/app.js", "/admin", "/upload"} {
 		res, err := http.Get(ts.URL + path)
 		if err != nil {
 			t.Fatal(err)
@@ -97,7 +97,7 @@ func TestLoginFlow(t *testing.T) {
 	}
 	body, _ := io.ReadAll(res.Body)
 	res.Body.Close()
-	if !strings.Contains(string(body), "Review queue") || !strings.Contains(string(body), "Nothing to review") {
+	if !strings.Contains(string(body), "Needs review") || !strings.Contains(string(body), "Nothing needs review") {
 		t.Fatal("signed-in admin page not shown")
 	}
 }

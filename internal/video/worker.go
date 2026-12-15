@@ -24,6 +24,9 @@ type Worker struct {
 	FFmpeg  string // resolved path, or "" for passthrough
 	FFprobe string // resolved path, or ""
 	Log     *slog.Logger
+	// AutoPublish puts processed videos straight into the feed instead of
+	// the admin's review queue.
+	AutoPublish bool
 
 	wake chan struct{}
 }
@@ -109,12 +112,16 @@ func (w *Worker) runOne(ctx context.Context) bool {
 		w.DB.ExecContext(ctx, `UPDATE videos SET status = ? WHERE id = ?`, StatusFailed, videoID)
 		return true
 	}
+	next := StatusPending
+	if w.AutoPublish {
+		next = StatusApproved
+	}
 	w.DB.ExecContext(ctx,
 		`UPDATE videos SET status = ?, duration_s = ?, width = ?, height = ?, file_size = ?,
 		 media_file = ?, thumb_file = ?, mime_type = ? WHERE id = ?`,
-		StatusPending, res.duration, res.width, res.height, res.size, res.media, res.thumb, res.mime, videoID)
+		next, res.duration, res.width, res.height, res.size, res.media, res.thumb, res.mime, videoID)
 	w.DB.ExecContext(ctx, `UPDATE jobs SET state = 'done', updated_at = ? WHERE id = ?`, now, jobID)
-	w.Log.Info("video ready for review", "video", videoID, "took", time.Since(start).Round(time.Second))
+	w.Log.Info("video processed", "video", videoID, "status", next, "took", time.Since(start).Round(time.Second))
 	return true
 }
 

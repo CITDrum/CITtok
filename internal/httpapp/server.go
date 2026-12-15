@@ -63,8 +63,15 @@ func New(cfg config.Config, d *sql.DB, worker *video.Worker, log *slog.Logger) (
 		"ago":      fmtAgo,
 		"unix":     func(t time.Time) int64 { return t.Unix() },
 		"list":     func(xs ...string) []string { return xs },
+		"total": func(m map[string]int) int {
+			n := 0
+			for _, v := range m {
+				n += v
+			}
+			return n
+		},
 	}
-	for _, p := range []string{"feed", "upload", "status", "login", "admin", "admin_list", "edit"} {
+	for _, p := range []string{"gallery", "watch", "feed", "upload", "status", "login", "admin", "admin_list", "edit"} {
 		t, err := template.New("").Funcs(funcs).ParseFS(web.Templates,
 			"templates/layout.html", "templates/"+p+".html")
 		if err != nil {
@@ -83,7 +90,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.healthz)
 
 	// Everyone in the classroom
-	mux.HandleFunc("GET /{$}", s.feed)
+	mux.HandleFunc("GET /{$}", s.gallery)
+	mux.HandleFunc("GET /feed", s.feed)
+	mux.HandleFunc("GET /v/{id}", s.watch)
 	mux.HandleFunc("GET /upload", s.uploadForm)
 	mux.HandleFunc("POST /upload", s.upload)
 	mux.HandleFunc("GET /status/{id}", s.status)
@@ -117,6 +126,7 @@ type pageData struct {
 	Counts      map[string]int
 	Status      string
 	Passthrough bool
+	AutoPublish bool
 	Form        map[string]string
 }
 

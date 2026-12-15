@@ -28,12 +28,12 @@
     </div>
   </section>
   {{end}}
-  {{if .NextCursor}}<a class="more" href="/?before={{.NextCursor}}">Load older videos</a>{{else}}<p class="end">You're all caught up.</p>{{end}}
+  {{if .NextCursor}}<a class="more" href="/feed?before={{.NextCursor}}">Load older videos</a>{{else}}<p class="end">You're all caught up.</p>{{end}}
 </div>
 {{else}}
 <section class="empty">
   <h1>No videos yet</h1>
-  <p>Be the first: <a href="/upload">upload a video</a>. It appears here once the admin approves it.</p>
+  <p>Be the first: <a href="/upload">upload a video</a>.</p>
 </section>
 {{end}}
 {{end}}

@@ -26,8 +26,8 @@ func (s *Server) adminHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, http.StatusOK, "admin", pageData{
-		Title: "Review queue", IsAdmin: true, Videos: vs, Counts: counts,
-		Passthrough: s.Worker.Passthrough(),
+		Title: "Needs review", IsAdmin: true, Videos: vs, Counts: counts,
+		Passthrough: s.Worker.Passthrough(), AutoPublish: s.Worker.AutoPublish,
 	})
 }
 

@@ -30,6 +30,9 @@ type Config struct {
 	// If ffmpeg cannot be found, uploads are stored as-is without conversion.
 	FFmpeg  string `toml:"ffmpeg"`
 	FFprobe string `toml:"ffprobe"`
+	// RequireApproval holds every new video for the admin to approve. When
+	// false (the default), videos are published as soon as they are processed.
+	RequireApproval bool `toml:"require_approval"`
 	// ReportThreshold hides an approved video once this many people report it.
 	ReportThreshold int `toml:"report_threshold"`
 	// UploadsPerHour limits uploads from one device.

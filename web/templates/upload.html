@@ -1,7 +1,7 @@
 {{define "content"}}
 <section class="card narrow">
   <h1>Upload a video</h1>
-  <p class="muted">You don't need an account. The admin checks every video before it appears in the feed.</p>
+  <p class="muted">You don't need an account. Keep it school appropriate: the admin can remove videos, and anyone can report one.</p>
   {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
   <form method="post" action="/upload" enctype="multipart/form-data" id="upload-form">
     <label for="title">Title <span class="muted">(optional)</span></label>

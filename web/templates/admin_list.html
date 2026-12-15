@@ -1,7 +1,7 @@
 {{define "content"}}
 <section class="wide">
   <nav class="tabs">
-    <a href="/admin">Review queue ({{index .Counts "pending"}})</a>
+    <a href="/admin">Needs review ({{index .Counts "pending"}})</a>
     {{$c := .Counts}}{{$s := .Status}}
     {{range $st := (list "approved" "rejected" "removed" "processing" "failed")}}
     <a {{if eq $st $s}}class="active"{{end}} href="/admin/videos?status={{$st}}">{{$st}} ({{index $c $st}})</a>
@@ -22,7 +22,7 @@
         <form method="post" action="/admin/videos/{{.ID}}/status" class="buttons">
           <input type="hidden" name="next" value="/admin/videos?status={{$s}}">
           {{if eq .Status "approved"}}<button name="action" value="remove" class="no">Remove</button>
-          {{else if or (eq .Status "rejected") (eq .Status "removed")}}<button name="action" value="restore" class="ok">Approve</button>{{end}}
+          {{else if or (eq .Status "rejected") (eq .Status "removed")}}<button name="action" value="restore" class="ok">Publish</button>{{end}}
         </form>
       </td>
     </tr>

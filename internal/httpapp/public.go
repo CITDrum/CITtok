@@ -16,10 +16,11 @@ import (
 )
 
 const (
-	feedPageSize   = 10
-	maxTitleLen    = 80
-	maxCaptionLen  = 300
-	maxNicknameLen = 30
+	feedPageSize    = 10
+	galleryPageSize = 24
+	maxTitleLen     = 80
+	maxCaptionLen   = 300
+	maxNicknameLen  = 30
 )
 
 var videoExts = map[string]bool{
@@ -27,6 +28,41 @@ var videoExts = map[string]bool{
 	".avi": true, ".3gp": true, ".mpeg": true, ".mpg": true, ".ogv": true,
 }
 
+// gallery is the home page: a grid of every published video, newest first.
+func (s *Server) gallery(w http.ResponseWriter, r *http.Request) {
+	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+	vs, err := s.Videos.List(r.Context(), video.StatusApproved, before, galleryPageSize, visitorID(r))
+	if err != nil {
+		s.serverError(w, "list gallery", err)
+		return
+	}
+	d := pageData{Videos: vs, Notice: noticeText(r.URL.Query().Get("notice"))}
+	if len(vs) == galleryPageSize {
+		d.NextCursor = vs[len(vs)-1].CreatedAt.Unix()
+	}
+	s.render(w, r, http.StatusOK, "gallery", d)
+}
+
+// watch shows one published video with its reactions.
+func (s *Server) watch(w http.ResponseWriter, r *http.Request) {
+	v, err := s.Videos.Get(r.Context(), r.PathValue("id"))
+	if err != nil || !s.canView(r, v) {
+		http.NotFound(w, r)
+		return
+	}
+	vs := []*video.Video{v}
+	if err := s.Videos.FillCounts(r.Context(), vs, visitorID(r)); err != nil {
+		s.serverError(w, "reaction counts", err)
+		return
+	}
+	title := v.Title
+	if title == "" {
+		title = "Video"
+	}
+	s.render(w, r, http.StatusOK, "watch", pageData{Title: title, Video: v})
+}
+
+// feed is the full-screen swipe feed.
 func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
 	vs, err := s.Videos.List(r.Context(), video.StatusApproved, before, feedPageSize, visitorID(r))
@@ -247,7 +283,7 @@ func (s *Server) react(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"on": on, "counts": counts})
 		return
 	}
-	http.Redirect(w, r, "/#v-"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/v/"+id, http.StatusSeeOther)
 }
 
 func (s *Server) report(w http.ResponseWriter, r *http.Request) {
