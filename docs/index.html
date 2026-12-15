@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CITtok: a self-hosted short-video feed for your classroom</title>
+<meta name="description" content="CITtok is a lightweight, self-hosted short-video feed for one classroom. One Go binary, SQLite and ffmpeg. No accounts, no cloud, no ads.">
+<meta property="og:title" content="CITtok">
+<meta property="og:description" content="A self-hosted short-video feed for one classroom. No accounts, no cloud, no ads.">
+<meta property="og:image" content="img/gallery.jpg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="#">CITtok</a>
+  <nav>
+    <a href="#features">Features</a>
+    <a href="#tour">Tour</a>
+    <a href="#safety">Safety</a>
+    <a href="#install">Install</a>
+    <a class="btn" href="https://github.com/CITDrum/CITtok">GitHub</a>
+  </nav>
+</header>
+
+<section class="hero">
+  <div class="hero-text">
+    <p class="eyebrow">Open source · MIT · self-hosted</p>
+    <h1>Short videos for your classroom, on your own network.</h1>
+    <p class="lead">CITtok is a lightweight feed for class-made videos, inspired by TikTok and Vine. Students upload from any device, the class scrolls a swipe feed, and nothing ever leaves the room.</p>
+    <div class="cta">
+      <a class="btn big" href="#install">Set it up</a>
+      <a class="btn big ghost" href="https://github.com/CITDrum/CITtok">View the code</a>
+    </div>
+    <ul class="facts">
+      <li><strong>1</strong> binary</li>
+      <li><strong>0</strong> accounts</li>
+      <li><strong>~15 MB</strong> RAM idle</li>
+    </ul>
+  </div>
+  <div class="phone">
+    <img src="img/feed.jpg" alt="The CITtok swipe feed on a phone, showing a video with emoji reactions down the side" width="390" height="664">
+  </div>
+</section>
+
+<section id="features" class="section">
+  <h2>Everything a class needs, nothing it doesn't</h2>
+  <div class="grid">
+    <article class="feature">
+      <div class="icon" aria-hidden="true">📤</div>
+      <h3>Upload without an account</h3>
+      <p>Pick a video, add an optional title, caption and nickname, and you're done. Leave the nickname blank to stay anonymous. No length or size limit.</p>
+    </article>
+    <article class="feature">
+      <div class="icon" aria-hidden="true">🖼️</div>
+      <h3>Gallery home page</h3>
+      <p>A grid of every published video with its thumbnail, length, nickname and reaction count. Each video has its own page to share on the board.</p>
+    </article>
+    <article class="feature">
+      <div class="icon" aria-hidden="true">📱</div>
+      <h3>Swipe feed</h3>
+      <p>A full-screen feed that snaps one clip at a time, autoplays what's on screen, loops it, and has a single sound toggle.</p>
+    </article>
+    <article class="feature">
+      <div class="icon" aria-hidden="true">👏</div>
+      <h3>Emoji reactions only</h3>
+      <p>👍 ❤️ 😂 😮 🔥 👏. Tap to react, tap again to undo. There are no comments, so there's nothing to moderate in a reply thread.</p>
+    </article>
+    <article class="feature">
+      <div class="icon" aria-hidden="true">⚡</div>
+      <h3>Publishes on its own</h3>
+      <p>Videos go live as soon as they finish processing. If you'd rather check every upload first, turn on <code>require_approval</code>.</p>
+    </article>
+    <article class="feature">
+      <div class="icon" aria-hidden="true">🎞️</div>
+      <h3>Plays everywhere</h3>
+      <p>ffmpeg converts every upload to a 720p MP4 that loads fast on Chromebooks and phones, and grabs a poster frame for the gallery.</p>
+    </article>
+  </div>
+</section>
+
+<section id="tour" class="section alt">
+  <h2>A quick tour</h2>
+
+  <figure class="shot wide">
+    <img src="img/gallery.jpg" alt="The CITtok gallery: a grid of video thumbnails with titles, nicknames and reaction counts" loading="lazy" width="1280" height="590">
+    <figcaption><strong>Gallery.</strong> The home page shows every published video. "Watch as a feed" jumps into the swipe view.</figcaption>
+  </figure>
+
+  <div class="pair">
+    <figure class="shot tall">
+      <img src="img/upload.jpg" alt="The upload form on a phone with optional title, caption and nickname" loading="lazy" width="390" height="664">
+      <figcaption><strong>Upload.</strong> Three optional fields and a file. A progress bar shows while it sends, then a short code tracks processing.</figcaption>
+    </figure>
+    <figure class="shot tall">
+      <img src="img/feed.jpg" alt="The swipe feed on a phone" loading="lazy" width="390" height="664">
+      <figcaption><strong>Feed.</strong> Swipe up for the next clip. Reactions and the report flag sit along the side.</figcaption>
+    </figure>
+  </div>
+
+  <figure class="shot wide">
+    <img src="img/admin.jpg" alt="The admin review queue showing a video reported three times with Publish, Reject and Edit details buttons" loading="lazy" width="1280" height="620">
+    <figcaption><strong>Admin.</strong> One passcode unlocks the review queue. Reported videos wait here for you to publish or reject, and every video can be edited or removed.</figcaption>
+  </figure>
+</section>
+
+<section id="safety" class="section">
+  <h2>Built to stay school appropriate</h2>
+  <div class="grid two">
+    <div class="point">
+      <h3>Reports hide videos automatically</h3>
+      <p>Anyone can flag a video. When three different devices report it, it leaves the gallery and feed and waits in the admin queue.</p>
+    </div>
+    <div class="point">
+      <h3>Word filter</h3>
+      <p>Titles, captions and nicknames are checked against a built-in list plus your own <code>blocked_words</code>, including simple swaps like <code>sh1t</code>.</p>
+    </div>
+    <div class="point">
+      <h3>Teacher in control</h3>
+      <p>The admin can publish, reject, remove, or fix a title or nickname. Every action is written to an audit log.</p>
+    </div>
+    <div class="point">
+      <h3>Private by design</h3>
+      <p>No sign-ups, no emails, no tracking, no ads, no cloud. Videos live on a PC in your classroom and are only reachable on your local network.</p>
+    </div>
+    <div class="point">
+      <h3>Hidden means hidden</h3>
+      <p>A video file is only served once it's published. Pending, reported and removed videos can't be fetched by guessing a link.</p>
+    </div>
+    <div class="point">
+      <h3>Gentle limits</h3>
+      <p>Each device can upload five videos an hour, and uploads pause if the disk is nearly full. Both are adjustable.</p>
+    </div>
+  </div>
+</section>
+
+<section id="how" class="section alt">
+  <h2>How it works</h2>
+  <div class="stack">
+    <div><strong>Go</strong><span>One self-contained binary with the pages and styles built in</span></div>
+    <div><strong>SQLite</strong><span>A single database file, no server to run</span></div>
+    <div><strong>ffmpeg</strong><span>One background worker converts uploads to 720p H.264</span></div>
+    <div><strong>Plain HTML</strong><span>Server-rendered pages that work on old Chromebooks</span></div>
+  </div>
+  <p class="note">Runs on an ordinary Linux PC, a Proxmox container, Docker, or Windows for a quick test. Back up one folder and you've backed up everything.</p>
+</section>
+
+<section id="install" class="section">
+  <h2>Get started</h2>
+  <ol class="steps">
+    <li>
+      <h3>Build it</h3>
+      <pre><code>git clone https://github.com/CITDrum/CITtok
+cd CITtok
+make build</code></pre>
+    </li>
+    <li>
+      <h3>Set the admin passcode</h3>
+      <pre><code>CITTOK_DATA_DIR=./data ./bin/cittok init</code></pre>
+    </li>
+    <li>
+      <h3>Start it</h3>
+      <pre><code>CITTOK_DATA_DIR=./data ./bin/cittok serve</code></pre>
+      <p>Open <code>http://&lt;your-pc&gt;:8080</code> on any device in the room. The admin page is at <code>/admin</code>.</p>
+    </li>
+  </ol>
+  <p class="note">Installing on a classroom PC for good, with systemd or Docker? Follow the <a href="https://github.com/CITDrum/CITtok/blob/main/docs/INSTALL.md">install guide</a>.</p>
+</section>
+
+<footer class="foot">
+  <p><strong>CITtok</strong> is free and open source under the MIT license. <a href="https://github.com/CITDrum/CITtok">Source on GitHub</a> · <a href="https://github.com/CITDrum/CITtok/issues">Report an issue</a></p>
+  <p class="muted">Screenshots show sample clips generated for this page.</p>
+</footer>
+
+</body>
+</html>
