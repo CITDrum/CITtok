@@ -17,7 +17,7 @@ make run        # http://localhost:8080, admin at /admin
 make test
 ```
 
-See [docs/INSTALL.md](docs/INSTALL.md) for installing on a classroom PC.
+See [docs/INSTALL.md](docs/INSTALL.md) for installing on a classroom PC, or [docs/PROXMOX.md](docs/PROXMOX.md) for a Proxmox VE server.
 
 ## Layout
 
