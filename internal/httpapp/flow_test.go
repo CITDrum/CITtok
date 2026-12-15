@@ -126,9 +126,13 @@ func TestUploadApproveReactReport(t *testing.T) {
 		t.Error("raw upload should be deleted after conversion")
 	}
 
-	// Pending videos are invisible to students.
-	if r, _ := student.Get(ts.URL + "/media/" + id); r.StatusCode != http.StatusNotFound {
-		t.Fatalf("pending media visible to student: %d", r.StatusCode)
+	// Pending videos are invisible to other students, but the uploader's
+	// own browser can still play them.
+	if r, _ := newClient(t).Get(ts.URL + "/media/" + id); r.StatusCode != http.StatusNotFound {
+		t.Fatalf("pending media visible to another student: %d", r.StatusCode)
+	}
+	if r, _ := student.Get(ts.URL + "/media/" + id); r.StatusCode != http.StatusOK {
+		t.Fatalf("uploader can't play their pending video: %d", r.StatusCode)
 	}
 	if body := get(t, student, ts.URL+"/"); strings.Contains(body, id) {
 		t.Fatal("pending video shown in feed")

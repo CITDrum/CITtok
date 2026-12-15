@@ -121,3 +121,44 @@ func Audit(ctx context.Context, d *sql.DB, action, videoID, detail string) error
 		action, vid, detail, time.Now().Unix())
 	return err
 }
+
+// AuditEntry is one row of the audit log.
+type AuditEntry struct {
+	ID        int64
+	Action    string
+	VideoID   string
+	Detail    string
+	CreatedAt time.Time
+}
+
+// ListAudit returns audit entries newest first, with ids below beforeID
+// (0 means from the newest), optionally only for one video.
+func ListAudit(ctx context.Context, d *sql.DB, videoID string, beforeID int64, limit int) ([]AuditEntry, error) {
+	if beforeID <= 0 {
+		beforeID = 1<<62 - 1
+	}
+	q := `SELECT id, action, COALESCE(video_id, ''), detail, created_at FROM audit_log WHERE id < ?`
+	args := []any{beforeID}
+	if videoID != "" {
+		q += ` AND video_id = ?`
+		args = append(args, videoID)
+	}
+	q += ` ORDER BY id DESC LIMIT ?`
+	args = append(args, limit)
+	rows, err := d.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AuditEntry
+	for rows.Next() {
+		var e AuditEntry
+		var ts int64
+		if err := rows.Scan(&e.ID, &e.Action, &e.VideoID, &e.Detail, &ts); err != nil {
+			return nil, err
+		}
+		e.CreatedAt = time.Unix(ts, 0)
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}

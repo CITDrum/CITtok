@@ -58,27 +58,50 @@
         });
         form.querySelector("button").classList.toggle("on", data.on);
       });
-    } else if (form.classList.contains("report")) {
-      e.preventDefault();
-      if (!window.confirm("Report this video to the admin?")) return;
-      post(form).then(function (data) {
+    } else if (form.dataset.confirm) {
+      if (!window.confirm(form.dataset.confirm)) e.preventDefault();
+    }
+  });
+
+  // Reports: pick a reason in a pop-up, then send it without leaving the
+  // page. Without JavaScript the flag opens a separate report page.
+  var dialog = document.getElementById("report-dialog");
+  document.addEventListener("click", function (e) {
+    var link = e.target.closest("[data-report]");
+    if (!link || !dialog || !dialog.showModal) return;
+    e.preventDefault();
+    var id = link.getAttribute("data-report");
+    dialog.returnValue = "";
+    dialog.showModal();
+    dialog.onclose = function () {
+      if (dialog.returnValue !== "send") return;
+      var picked = dialog.querySelector("input[name=reason]:checked");
+      var body = new FormData();
+      body.append("reason", picked ? picked.value : "");
+      send("/v/" + encodeURIComponent(id) + "/report", body).then(function (data) {
         if (data.hidden) {
-          var clip = form.closest(".clip");
+          var clip = link.closest(".clip");
           if (!clip) { window.location.href = "/?notice=hidden"; return; }
           clip.remove();
           toast("Thanks. That video is hidden until the admin reviews it.");
         } else {
-          form.querySelector("button").disabled = true;
+          link.classList.add("done");
+          link.removeAttribute("data-report");
+          link.removeAttribute("href");
           toast("Thanks. The admin will take a look.");
         }
       });
-    }
+    };
   });
 
   function post(form) {
-    return fetch(form.action, {
+    return send(form.action, new FormData(form));
+  }
+
+  function send(url, body) {
+    return fetch(url, {
       method: "POST",
-      body: new FormData(form),
+      body: body,
       headers: { Accept: "application/json" },
       credentials: "same-origin"
     }).then(function (r) {

@@ -28,17 +28,32 @@ var videoExts = map[string]bool{
 	".avi": true, ".3gp": true, ".mpeg": true, ".mpg": true, ".ogv": true,
 }
 
-// gallery is the home page: a grid of every published video, newest first.
+// gallery is the home page: a grid of every published video, newest first,
+// or with the most reactions first when sort=top.
 func (s *Server) gallery(w http.ResponseWriter, r *http.Request) {
-	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
-	vs, err := s.Videos.List(r.Context(), video.StatusApproved, before, galleryPageSize, visitorID(r))
+	q := r.URL.Query()
+	d := pageData{Notice: noticeText(q.Get("notice")), Sort: "new"}
+	var err error
+	if q.Get("sort") == "top" {
+		d.Sort = "top"
+		offset, _ := strconv.Atoi(q.Get("offset"))
+		if offset < 0 {
+			offset = 0
+		}
+		d.Videos, err = s.Videos.ListTop(r.Context(), offset, galleryPageSize, visitorID(r))
+		if len(d.Videos) == galleryPageSize {
+			d.NextOffset = offset + galleryPageSize
+		}
+	} else {
+		before, _ := strconv.ParseInt(q.Get("before"), 10, 64)
+		d.Videos, err = s.Videos.List(r.Context(), video.StatusApproved, before, galleryPageSize, visitorID(r))
+		if len(d.Videos) == galleryPageSize {
+			d.NextCursor = d.Videos[len(d.Videos)-1].CreatedAt.Unix()
+		}
+	}
 	if err != nil {
 		s.serverError(w, "list gallery", err)
 		return
-	}
-	d := pageData{Videos: vs, Notice: noticeText(r.URL.Query().Get("notice"))}
-	if len(vs) == galleryPageSize {
-		d.NextCursor = vs[len(vs)-1].CreatedAt.Unix()
 	}
 	s.render(w, r, http.StatusOK, "gallery", d)
 }
@@ -83,6 +98,8 @@ func noticeText(code string) string {
 		return "Thanks. The admin will take a look."
 	case "hidden":
 		return "Thanks. That video is hidden until the admin reviews it."
+	case "removed":
+		return "Your video was taken down."
 	}
 	return ""
 }
@@ -97,7 +114,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, status, "upload", pageData{Title: "Upload", Error: msg, Form: form})
 	}
 
-	if !s.isAdmin(r) && !s.Uploads.Allow(visitorID(r)) {
+	if !s.isAdmin(r) && (!s.Uploads.Allow(visitorID(r)) || !allowByIP(s.UploadsIP, r)) {
 		fail(http.StatusTooManyRequests, "You've uploaded a lot in the last hour. Try again later.")
 		return
 	}
@@ -174,7 +191,8 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	v := &video.Video{ID: id, Title: form["title"], Caption: form["caption"], Nickname: form["nickname"], FileSize: size}
+	v := &video.Video{ID: id, Title: form["title"], Caption: form["caption"], Nickname: form["nickname"],
+		FileSize: size, UploaderID: visitorID(r)}
 	if err := s.Videos.Create(r.Context(), v); err != nil {
 		cleanup()
 		s.serverError(w, "create video", err)
@@ -228,9 +246,12 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "status", pageData{Title: "Upload status", Video: v})
 }
 
-// canView reports whether the requester may load a video's files.
+// canView reports whether the requester may load a video's files: anyone
+// for published videos, otherwise only the admin and the browser that
+// uploaded it.
 func (s *Server) canView(r *http.Request, v *video.Video) bool {
-	return v.Status == video.StatusApproved || s.isAdmin(r)
+	return v.Status == video.StatusApproved || s.isAdmin(r) ||
+		(v.UploaderID != "" && v.UploaderID == visitorID(r))
 }
 
 func (s *Server) media(w http.ResponseWriter, r *http.Request) {
@@ -265,6 +286,10 @@ func writeJSON(w http.ResponseWriter, v any) {
 
 func (s *Server) react(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if !s.Reacts.Allow(visitorID(r)) {
+		http.Error(w, "Slow down a little.", http.StatusTooManyRequests)
+		return
+	}
 	on, err := s.Videos.ToggleReaction(r.Context(), id, visitorID(r), r.PostFormValue("emoji"))
 	if errors.Is(err, video.ErrNotFound) {
 		http.NotFound(w, r)
@@ -286,11 +311,23 @@ func (s *Server) react(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/v/"+id, http.StatusSeeOther)
 }
 
-func (s *Server) report(w http.ResponseWriter, r *http.Request) {
-	reason := r.PostFormValue("reason")
-	if len(reason) > 200 {
-		reason = reason[:200]
+// reportForm asks why a video is being reported. With JavaScript on, the
+// same choices appear in a pop-up instead.
+func (s *Server) reportForm(w http.ResponseWriter, r *http.Request) {
+	v, err := s.Videos.Get(r.Context(), r.PathValue("id"))
+	if err != nil || v.Status != video.StatusApproved {
+		http.NotFound(w, r)
+		return
 	}
+	s.render(w, r, http.StatusOK, "report", pageData{Title: "Report a video", Video: v})
+}
+
+func (s *Server) report(w http.ResponseWriter, r *http.Request) {
+	if !s.Reports.Allow(visitorID(r)) || !allowByIP(s.ReportsIP, r) {
+		http.Error(w, "You've sent a lot of reports. The admin will look at them soon.", http.StatusTooManyRequests)
+		return
+	}
+	reason := video.NormalizeReason(r.PostFormValue("reason"))
 	hidden, err := s.Videos.Report(r.Context(), r.PathValue("id"), visitorID(r), reason, s.Cfg.ReportThreshold)
 	if errors.Is(err, video.ErrNotFound) {
 		http.NotFound(w, r)
@@ -309,4 +346,30 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 		notice = "hidden"
 	}
 	http.Redirect(w, r, "/?notice="+notice, http.StatusSeeOther)
+}
+
+// mine lists the videos uploaded from this browser.
+func (s *Server) mine(w http.ResponseWriter, r *http.Request) {
+	vs, err := s.Videos.ListByUploader(r.Context(), visitorID(r))
+	if err != nil {
+		s.serverError(w, "my uploads", err)
+		return
+	}
+	s.render(w, r, http.StatusOK, "mine", pageData{
+		Title: "My uploads", Videos: vs, Notice: noticeText(r.URL.Query().Get("notice")),
+	})
+}
+
+// removeMine lets the browser that uploaded a video take it down.
+func (s *Server) removeMine(w http.ResponseWriter, r *http.Request) {
+	err := s.Videos.RemoveByUploader(r.Context(), r.PathValue("id"), visitorID(r))
+	if errors.Is(err, video.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		s.serverError(w, "remove upload", err)
+		return
+	}
+	http.Redirect(w, r, "/mine?notice=removed", http.StatusSeeOther)
 }

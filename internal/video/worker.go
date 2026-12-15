@@ -109,7 +109,7 @@ func (w *Worker) runOne(ctx context.Context) bool {
 	if err != nil {
 		w.Log.Error("convert video", "video", videoID, "err", err)
 		w.DB.ExecContext(ctx, `UPDATE jobs SET state = 'failed', error = ?, updated_at = ? WHERE id = ?`, err.Error(), now, jobID)
-		w.DB.ExecContext(ctx, `UPDATE videos SET status = ? WHERE id = ?`, StatusFailed, videoID)
+		w.DB.ExecContext(ctx, `UPDATE videos SET status = ? WHERE id = ? AND status = ?`, StatusFailed, videoID, StatusProcessing)
 		return true
 	}
 	next := StatusPending
@@ -118,8 +118,8 @@ func (w *Worker) runOne(ctx context.Context) bool {
 	}
 	w.DB.ExecContext(ctx,
 		`UPDATE videos SET status = ?, duration_s = ?, width = ?, height = ?, file_size = ?,
-		 media_file = ?, thumb_file = ?, mime_type = ? WHERE id = ?`,
-		next, res.duration, res.width, res.height, res.size, res.media, res.thumb, res.mime, videoID)
+		 media_file = ?, thumb_file = ?, mime_type = ? WHERE id = ? AND status = ?`,
+		next, res.duration, res.width, res.height, res.size, res.media, res.thumb, res.mime, videoID, StatusProcessing)
 	w.DB.ExecContext(ctx, `UPDATE jobs SET state = 'done', updated_at = ? WHERE id = ?`, now, jobID)
 	w.Log.Info("video processed", "video", videoID, "status", next, "took", time.Since(start).Round(time.Second))
 	return true

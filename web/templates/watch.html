@@ -16,9 +16,7 @@
         <button type="submit" class="emoji{{if index $v.Mine .}} on{{end}}" aria-label="React {{.}}">{{.}}<span class="count">{{with index $v.Reactions .}}{{.}}{{end}}</span></button>
       </form>
       {{end}}
-      <form method="post" action="/v/{{.ID}}/report" class="report">
-        <button type="submit" class="flag" title="Report this video">⚑ Report</button>
-      </form>
+      <a class="flag" href="/v/{{.ID}}/report" data-report="{{.ID}}" title="Report this video">⚑ Report</a>
     </div>
     <p class="nav-links"><a href="/">← All videos</a> · <a href="/feed">Watch as a feed</a>{{if $.IsAdmin}} · <a href="/admin/videos/{{.ID}}">Edit</a>{{end}}</p>
   </div>

@@ -1,12 +1,22 @@
 {{define "content"}}
 {{with .Video}}
 <section class="card">
-  <p><a href="/admin/videos">← All videos</a>{{if eq .Status "approved"}} · <a href="/v/{{.ID}}">View</a>{{end}}</p>
+  <p><a href="/admin/videos">← All videos</a>{{if eq .Status "approved"}} · <a href="/v/{{.ID}}">View</a>{{end}} · <a href="/admin/log?video={{.ID}}">History</a></p>
   <h1>Edit video <span class="muted code">{{.ID}}</span></h1>
   {{if $.Notice}}<p class="notice">{{$.Notice}}</p>{{end}}
   {{if $.Error}}<p class="error">{{$.Error}}</p>{{end}}
   {{if .MediaFile}}<video src="/media/{{.ID}}" {{if .ThumbFile}}poster="/thumb/{{.ID}}"{{end}} controls preload="metadata" playsinline class="preview"></video>{{end}}
   <p class="muted">Status: <strong>{{.Status}}</strong> · uploaded {{ago .CreatedAt}}{{with duration .DurationS}} · {{.}}{{end}}{{if .EditedAt}} · edited {{ago .EditedAt}}{{end}}</p>
+  {{if .OpenReports}}
+  <div class="reported">
+    <p><span class="badge">Reported {{.OpenReports}}×</span></p>
+    {{template "reasonlist" .ReportReasons}}
+    <form method="post" action="/admin/videos/{{.ID}}/dismiss">
+      <input type="hidden" name="next" value="/admin/videos/{{.ID}}?notice=dismissed">
+      <button class="ok">Dismiss reports and keep it up</button>
+    </form>
+  </div>
+  {{end}}
   <form method="post" action="/admin/videos/{{.ID}}">
     <label for="title">Title</label>
     <input id="title" name="title" maxlength="80" value="{{.Title}}">

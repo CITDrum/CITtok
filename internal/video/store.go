@@ -43,6 +43,7 @@ type Video struct {
 	MediaFile  string
 	ThumbFile  string
 	MimeType   string
+	UploaderID string
 	CreatedAt  time.Time
 	ReviewedAt *time.Time
 	EditedAt   *time.Time
@@ -51,6 +52,9 @@ type Video struct {
 	Reactions   map[string]int  // emoji -> count
 	Mine        map[string]bool // emoji -> this visitor reacted
 	OpenReports int
+
+	// Filled on admin pages only.
+	ReportReasons []ReasonCount
 }
 
 // Store runs queries against the database.
@@ -59,7 +63,7 @@ type Store struct {
 }
 
 const videoCols = `id, title, caption, nickname, status, duration_s, width, height,
-	file_size, media_file, thumb_file, mime_type, created_at, reviewed_at, edited_at`
+	file_size, media_file, thumb_file, mime_type, uploader_id, created_at, reviewed_at, edited_at`
 
 func scanVideo(row interface{ Scan(...any) error }) (*Video, error) {
 	var v Video
@@ -67,7 +71,7 @@ func scanVideo(row interface{ Scan(...any) error }) (*Video, error) {
 	var reviewed, edited sql.NullInt64
 	err := row.Scan(&v.ID, &v.Title, &v.Caption, &v.Nickname, &v.Status, &v.DurationS,
 		&v.Width, &v.Height, &v.FileSize, &v.MediaFile, &v.ThumbFile, &v.MimeType,
-		&created, &reviewed, &edited)
+		&v.UploaderID, &created, &reviewed, &edited)
 	if err != nil {
 		return nil, err
 	}
@@ -103,9 +107,9 @@ func (s *Store) Create(ctx context.Context, v *Video) error {
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO videos (id, title, caption, nickname, status, file_size, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		v.ID, v.Title, v.Caption, v.Nickname, StatusProcessing, v.FileSize, now); err != nil {
+		`INSERT INTO videos (id, title, caption, nickname, status, file_size, uploader_id, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		v.ID, v.Title, v.Caption, v.Nickname, StatusProcessing, v.FileSize, v.UploaderID, now); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx,
@@ -113,7 +117,14 @@ func (s *Store) Create(ctx context.Context, v *Video) error {
 		v.ID, now, now); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	detail := "anonymous"
+	if v.Nickname != "" {
+		detail = "@" + v.Nickname
+	}
+	return db.Audit(ctx, s.DB, "uploaded", v.ID, detail)
 }
 
 // Get returns one video by id.
@@ -132,9 +143,14 @@ func (s *Store) List(ctx context.Context, status string, before int64, limit int
 	if before <= 0 {
 		before = 1<<62 - 1
 	}
-	rows, err := s.DB.QueryContext(ctx,
+	return s.query(ctx, visitor,
 		`SELECT `+videoCols+` FROM videos WHERE status = ? AND created_at < ?
 		 ORDER BY created_at DESC, id DESC LIMIT ?`, status, before, limit)
+}
+
+// query runs a SELECT of videoCols and fills in counts for visitor.
+func (s *Store) query(ctx context.Context, visitor, q string, args ...any) ([]*Video, error) {
+	rows, err := s.DB.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -150,29 +166,42 @@ func (s *Store) List(ctx context.Context, status string, before int64, limit int
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	rows.Close()
 	return out, s.FillCounts(ctx, out, visitor)
+}
+
+// ListTop returns published videos with the most reactions first. Paging is
+// by offset because the order is not stable over time.
+func (s *Store) ListTop(ctx context.Context, offset, limit int, visitor string) ([]*Video, error) {
+	return s.query(ctx, visitor,
+		`SELECT `+videoCols+` FROM videos v WHERE status = ?
+		 ORDER BY (SELECT COUNT(*) FROM reactions r WHERE r.video_id = v.id) DESC, created_at DESC, id DESC
+		 LIMIT ? OFFSET ?`, StatusApproved, limit, offset)
+}
+
+// ListByUploader returns every video uploaded from one browser, newest first.
+func (s *Store) ListByUploader(ctx context.Context, visitor string) ([]*Video, error) {
+	if visitor == "" {
+		return nil, nil
+	}
+	return s.query(ctx, visitor,
+		`SELECT `+videoCols+` FROM videos WHERE uploader_id = ? ORDER BY created_at DESC, id DESC LIMIT 200`, visitor)
+}
+
+// ListReportedVisible returns published videos that have open reports but
+// have not reached the hiding threshold yet, most reported first.
+func (s *Store) ListReportedVisible(ctx context.Context) ([]*Video, error) {
+	return s.query(ctx, "",
+		`SELECT `+videoCols+` FROM videos v WHERE status = ? AND EXISTS
+		   (SELECT 1 FROM reports r WHERE r.video_id = v.id AND r.resolved_at IS NULL)
+		 ORDER BY (SELECT COUNT(*) FROM reports r WHERE r.video_id = v.id AND r.resolved_at IS NULL) DESC,
+		   created_at DESC LIMIT 200`, StatusApproved)
 }
 
 // ListForReview returns pending videos, oldest first.
 func (s *Store) ListForReview(ctx context.Context) ([]*Video, error) {
-	rows, err := s.DB.QueryContext(ctx,
+	return s.query(ctx, "",
 		`SELECT `+videoCols+` FROM videos WHERE status = ? ORDER BY created_at ASC`, StatusPending)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []*Video
-	for rows.Next() {
-		v, err := scanVideo(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, v)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return out, s.FillCounts(ctx, out, "")
 }
 
 // CountByStatus returns how many videos are in each status.
@@ -348,4 +377,99 @@ func validEmoji(e string) bool {
 		}
 	}
 	return false
+}
+
+// ReportReasons are the choices offered when reporting a video. The first
+// one is used when no reason is given.
+var ReportReasons = []string{
+	"Not school appropriate",
+	"Mean or bullying",
+	"Shows someone's personal info",
+	"Spam or junk",
+	"Something else",
+}
+
+// NormalizeReason returns reason if it is one of ReportReasons, otherwise
+// the first reason.
+func NormalizeReason(reason string) string {
+	for _, r := range ReportReasons {
+		if r == reason {
+			return r
+		}
+	}
+	return ReportReasons[0]
+}
+
+// ReasonCount is how many open reports give one reason.
+type ReasonCount struct {
+	Reason string
+	Count  int
+}
+
+// OpenReportReasons summarizes a video's unresolved reports by reason.
+func (s *Store) OpenReportReasons(ctx context.Context, id string) ([]ReasonCount, error) {
+	rows, err := s.DB.QueryContext(ctx,
+		`SELECT reason, COUNT(*) FROM reports WHERE video_id = ? AND resolved_at IS NULL
+		 GROUP BY reason ORDER BY COUNT(*) DESC, reason`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ReasonCount
+	for rows.Next() {
+		var rc ReasonCount
+		if err := rows.Scan(&rc.Reason, &rc.Count); err != nil {
+			return nil, err
+		}
+		if rc.Reason == "" {
+			rc.Reason = "No reason given"
+		}
+		out = append(out, rc)
+	}
+	return out, rows.Err()
+}
+
+// DismissReports resolves a video's open reports without changing its
+// status, as an admin action. If the reports had hidden the video, it is
+// published again.
+func (s *Store) DismissReports(ctx context.Context, id string) error {
+	v, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	now := time.Now().Unix()
+	res, err := s.DB.ExecContext(ctx,
+		`UPDATE reports SET resolved_at = ? WHERE video_id = ? AND resolved_at IS NULL`, now, v.ID)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	detail := fmt.Sprintf("%d reports", n)
+	if v.Status == StatusPending {
+		if _, err := s.DB.ExecContext(ctx,
+			`UPDATE videos SET status = ?, reviewed_at = ? WHERE id = ? AND status = ?`,
+			StatusApproved, now, v.ID, StatusPending); err != nil {
+			return err
+		}
+		detail += ", published again"
+	}
+	return db.Audit(ctx, s.DB, "reports_dismissed", v.ID, detail)
+}
+
+// RemoveByUploader takes down a video at the request of the browser that
+// uploaded it. Videos still processing cannot be removed yet.
+func (s *Store) RemoveByUploader(ctx context.Context, id, visitor string) error {
+	if visitor == "" {
+		return ErrNotFound
+	}
+	res, err := s.DB.ExecContext(ctx,
+		`UPDATE videos SET status = ?, reviewed_at = ? WHERE id = ? AND uploader_id = ? AND status IN (?, ?, ?)`,
+		StatusRemoved, time.Now().Unix(), strings.ToUpper(id), visitor, StatusApproved, StatusPending, StatusRejected)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return db.Audit(ctx, s.DB, "removed_by_uploader", strings.ToUpper(id), "")
 }

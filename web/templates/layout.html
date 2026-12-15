@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{if .Title}}{{.Title}} · {{end}}{{.SiteName}}</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v={{.AssetVer}}">
 {{block "head" .}}{{end}}
 </head>
 <body class="{{block "bodyclass" .}}{{end}}">
@@ -13,12 +13,34 @@
   <nav>
     <a class="hide-narrow" href="/">Gallery</a>
     <a href="/feed">Feed</a>
+    <a href="/mine" aria-label="My uploads"><span class="hide-narrow">My uploads</span><span class="show-narrow">Mine</span></a>
     <a class="btn" href="/upload">＋ Upload</a>
     {{if .IsAdmin}}<a href="/admin">Admin</a>
     <form method="post" action="/admin/logout" class="inline"><button class="link">Sign out</button></form>{{else}}<a href="/admin">Admin</a>{{end}}
   </nav>
 </header>
 <main>{{template "content" .}}</main>
-<script src="/static/app.js" defer></script>
+<dialog id="report-dialog">
+  <form method="dialog" class="report-reasons">
+    <h2>Report this video</h2>
+    <p class="muted">What's wrong with it? The admin will take a look. Reports are anonymous.</p>
+    {{range $i, $r := reasons}}<label class="choice"><input type="radio" name="reason" value="{{$r}}"{{if eq $i 0}} checked{{end}}> {{$r}}</label>{{end}}
+    <div class="buttons"><button value="send">Send report</button><button value="cancel" class="secondary">Cancel</button></div>
+  </form>
+</dialog>
+<script src="/static/app.js?v={{.AssetVer}}" defer></script>
 </body>
 </html>{{end}}
+
+{{define "admintabs"}}
+<nav class="tabs">
+  {{$c := .Counts}}{{$s := .Status}}
+  <a {{if eq .Title "Needs review"}}class="active"{{end}} href="/admin">Needs review ({{index $c "pending"}})</a>
+  {{range $st := (list "approved" "rejected" "removed" "processing" "failed")}}
+  <a {{if eq $st $s}}class="active"{{end}} href="/admin/videos?status={{$st}}">{{if eq $st "approved"}}published{{else}}{{$st}}{{end}} ({{index $c $st}})</a>
+  {{end}}
+  <a {{if eq .Title "Activity log"}}class="active"{{end}} href="/admin/log">Activity log</a>
+</nav>
+{{end}}
+
+{{define "reasonlist"}}{{if .}}<ul class="reasons">{{range .}}<li>{{.Reason}}{{if gt .Count 1}} <span class="muted">×{{.Count}}</span>{{end}}</li>{{end}}</ul>{{end}}{{end}}
