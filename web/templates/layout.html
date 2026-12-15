@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{if .Title}}{{.Title}} · {{end}}{{.SiteName}}</title>
 <link rel="stylesheet" href="/static/style.css?v={{.AssetVer}}">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#e5245e">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="{{.SiteName}}">
 {{block "head" .}}{{end}}
 </head>
 <body class="{{block "bodyclass" .}}{{end}}">
@@ -14,6 +21,7 @@
     <a class="hide-narrow" href="/">Gallery</a>
     <a href="/feed">Feed</a>
     <a href="/mine" aria-label="My uploads"><span class="hide-narrow">My uploads</span><span class="show-narrow">Mine</span></a>
+    <button type="button" class="link install-app" id="install-app" hidden>⤓ <span class="hide-narrow">Install app</span><span class="show-narrow">App</span></button>
     <a class="btn" href="/upload">＋ Upload</a>
     {{if .IsAdmin}}<a href="/admin">Admin</a>
     <form method="post" action="/admin/logout" class="inline"><button class="link">Sign out</button></form>{{else}}<a href="/admin">Admin</a>{{end}}

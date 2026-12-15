@@ -100,6 +100,10 @@ func noticeText(code string) string {
 		return "Thanks. That video is hidden until the admin reviews it."
 	case "removed":
 		return "Your video was taken down."
+	case "subs_saved":
+		return "Subtitles saved."
+	case "subs_removed":
+		return "Subtitles removed."
 	}
 	return ""
 }
@@ -132,6 +136,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	id := video.NewID()
 	var saved string // path of the stored upload
 	var size int64
+	var subs []byte // WebVTT, if subtitles were attached
 	cleanup := func() {
 		if saved != "" {
 			os.Remove(saved)
@@ -151,6 +156,14 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		case "title", "caption", "nickname":
 			b, _ := io.ReadAll(io.LimitReader(part, 4096))
 			form[part.FormName()] = strings.TrimSpace(string(b))
+		case "subtitles":
+			var msg string
+			if subs, msg = s.subtitlePart(part); msg != "" {
+				part.Close()
+				cleanup()
+				fail(http.StatusBadRequest, msg)
+				return
+			}
 		case "file":
 			if saved != "" || part.FileName() == "" {
 				part.Close()
@@ -197,6 +210,11 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		cleanup()
 		s.serverError(w, "create video", err)
 		return
+	}
+	if subs != nil {
+		if err := s.Videos.SaveSubtitles(r.Context(), id, s.Worker.SubsDir(), subs, "subtitles_added", "with upload"); err != nil {
+			s.Log.Error("save subtitles", "video", id, "err", err)
+		}
 	}
 	s.Worker.Wake()
 	http.Redirect(w, r, "/status/"+id, http.StatusSeeOther)

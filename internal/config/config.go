@@ -47,6 +47,14 @@ type Config struct {
 	// BlockedWords are added to the built-in word filter for titles,
 	// captions and nicknames.
 	BlockedWords []string `toml:"blocked_words"`
+	// ScreenCommand, when set, is a program run on every new video to decide
+	// whether it needs a person to check it first (for example an
+	// image-safety model). See docs/SCREENING.md. Off by default.
+	ScreenCommand []string `toml:"screen_command"`
+	// ScreenFrames is how many still frames the screening program gets.
+	ScreenFrames int `toml:"screen_frames"`
+	// ScreenTimeout is how long screening one video may take.
+	ScreenTimeout Duration `toml:"screen_timeout"`
 }
 
 // Duration wraps time.Duration so it can be written as "12h" in TOML.
@@ -76,6 +84,8 @@ func Defaults() Config {
 		FFprobe:         "ffprobe",
 		ReportThreshold: 3,
 		UploadsPerHour:  5,
+		ScreenFrames:    6,
+		ScreenTimeout:   Duration{2 * time.Minute},
 	}
 }
 
@@ -120,6 +130,15 @@ func Load(path string) (Config, error) {
 	if c.WarnFreeDiskMB < c.MinFreeDiskMB {
 		c.WarnFreeDiskMB = c.MinFreeDiskMB
 	}
+	if c.ScreenFrames <= 0 {
+		c.ScreenFrames = d.ScreenFrames
+	}
+	if c.ScreenFrames > 30 {
+		c.ScreenFrames = 30
+	}
+	if c.ScreenTimeout.Duration <= 0 {
+		c.ScreenTimeout = d.ScreenTimeout
+	}
 	if c.BackupKeep < 0 {
 		c.BackupKeep = 0
 	}
@@ -139,7 +158,7 @@ func (c Config) BackupPath() string {
 
 // EnsureDirs creates the data directory layout.
 func (c Config) EnsureDirs() error {
-	for _, d := range []string{"", "uploads", "media", "thumbs"} {
+	for _, d := range []string{"", "uploads", "media", "thumbs", "subs"} {
 		if err := os.MkdirAll(filepath.Join(c.DataDir, d), 0o750); err != nil {
 			return err
 		}

@@ -10,6 +10,7 @@
       <video src="/media/{{.ID}}" {{if .ThumbFile}}poster="/thumb/{{.ID}}"{{end}} controls preload="metadata" playsinline></video>
       <div class="details">
         {{if .OpenReports}}<p class="badge">Reported {{.OpenReports}}×</p>{{template "reasonlist" .ReportReasons}}{{end}}
+        {{if .HoldReason}}<p class="badge hold">🤖 {{.HoldReason}}</p>{{end}}
         <h2>{{if .Title}}{{.Title}}{{else}}<span class="muted">No title</span>{{end}}</h2>
         {{if .Caption}}<p>{{.Caption}}</p>{{end}}
         <p class="muted">{{if .Nickname}}@{{.Nickname}}{{else}}Anonymous{{end}} · {{ago .CreatedAt}}{{with duration .DurationS}} · {{.}}{{end}} · code {{.ID}}</p>

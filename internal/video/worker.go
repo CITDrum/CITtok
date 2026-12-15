@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/CITDrum/CITtok/internal/db"
 )
 
 // Worker converts uploads one at a time. If ffmpeg is unavailable it runs in
@@ -27,6 +29,11 @@ type Worker struct {
 	// AutoPublish puts processed videos straight into the feed instead of
 	// the admin's review queue.
 	AutoPublish bool
+	// Blocked reports whether text contains a blocked word. Subtitles found
+	// inside an upload are only kept when it returns false. Nil keeps them.
+	Blocked func(text string) bool
+	// Screen, when set, checks every processed video; see screen.go.
+	Screen *Screener
 
 	wake chan struct{}
 }
@@ -116,10 +123,31 @@ func (w *Worker) runOne(ctx context.Context) bool {
 	if w.AutoPublish {
 		next = StatusApproved
 	}
+	hold := ""
+	if w.Screen != nil {
+		flagged, reason := w.Screen.Check(ctx, w, videoID, filepath.Join(w.MediaDir(), res.media), res.duration)
+		if ctx.Err() != nil {
+			os.Rename(filepath.Join(w.MediaDir(), res.media), filepath.Join(w.UploadDir(), videoID+filepath.Ext(res.media)))
+			return false // shutting down; screen it again on the next start
+		}
+		if flagged {
+			next, hold = StatusPending, reason
+			db.Audit(ctx, w.DB, "flagged_by_screening", videoID, reason)
+		}
+	}
 	w.DB.ExecContext(ctx,
 		`UPDATE videos SET status = ?, duration_s = ?, width = ?, height = ?, file_size = ?,
-		 media_file = ?, thumb_file = ?, mime_type = ? WHERE id = ? AND status = ?`,
-		next, res.duration, res.width, res.height, res.size, res.media, res.thumb, res.mime, videoID, StatusProcessing)
+		 media_file = ?, thumb_file = ?, mime_type = ?, hold_reason = ? WHERE id = ? AND status = ?`,
+		next, res.duration, res.width, res.height, res.size, res.media, res.thumb, res.mime, hold, videoID, StatusProcessing)
+	if res.subs != "" {
+		// Keep subtitles found in the file only if nobody added their own meanwhile.
+		r, _ := w.DB.ExecContext(ctx, `UPDATE videos SET subtitle_file = ? WHERE id = ? AND subtitle_file = ''`, res.subs, videoID)
+		if n, _ := r.RowsAffected(); n == 0 {
+			os.Remove(filepath.Join(w.SubsDir(), res.subs))
+		} else {
+			db.Audit(ctx, w.DB, "subtitles_added", videoID, "found inside the video file")
+		}
+	}
 	w.DB.ExecContext(ctx, `UPDATE jobs SET state = 'done', updated_at = ? WHERE id = ?`, now, jobID)
 	w.Log.Info("video processed", "video", videoID, "status", next, "took", time.Since(start).Round(time.Second))
 	return true
@@ -127,6 +155,7 @@ func (w *Worker) runOne(ctx context.Context) bool {
 
 type result struct {
 	media, thumb, mime string
+	subs               string // subtitles found inside the upload, in subs/
 	duration           float64
 	width, height      int
 	size               int64
@@ -165,6 +194,7 @@ func (w *Worker) process(ctx context.Context, id string) (*result, error) {
 		r.duration, r.width, r.height, _ = w.probe(ctx, out)
 	}
 	r.thumb = w.thumbnail(ctx, id, out, r.duration)
+	r.subs = w.extractSubtitles(ctx, id, raw)
 	os.Remove(raw)
 	return r, nil
 }
@@ -188,6 +218,36 @@ func (w *Worker) passthrough(ctx context.Context, id, raw string) (*result, erro
 		r.duration, r.width, r.height, _ = w.probe(ctx, out)
 	}
 	return r, nil
+}
+
+// extractSubtitles keeps the first text subtitle track of an upload (phones
+// and editing apps sometimes add one) as a WebVTT file. It returns the file
+// name in subs/, or "" if there is none or it has a blocked word.
+func (w *Worker) extractSubtitles(ctx context.Context, id, raw string) string {
+	tmp := filepath.Join(w.SubsDir(), id+"-found.vtt.part")
+	defer os.Remove(tmp)
+	err := w.run(ctx, w.FFmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+		"-i", raw, "-map", "0:s:0", "-c:s", "webvtt", "-f", "webvtt", tmp)
+	if err != nil {
+		return "" // no subtitle track, or a picture-based one
+	}
+	b, err := os.ReadFile(tmp)
+	if err != nil {
+		return ""
+	}
+	vtt, text, err := ToWebVTT(b)
+	if err != nil {
+		return ""
+	}
+	if w.Blocked != nil && w.Blocked(text) {
+		w.Log.Info("subtitles in the upload have a blocked word; not kept", "video", id)
+		return ""
+	}
+	name := id + "-found.vtt"
+	if err := os.WriteFile(filepath.Join(w.SubsDir(), name), vtt, 0o640); err != nil {
+		return ""
+	}
+	return name
 }
 
 func (w *Worker) thumbnail(ctx context.Context, id, video string, duration float64) string {

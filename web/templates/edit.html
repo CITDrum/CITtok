@@ -5,8 +5,9 @@
   <h1>Edit video <span class="muted code">{{.ID}}</span></h1>
   {{if $.Notice}}<p class="notice">{{$.Notice}}</p>{{end}}
   {{if $.Error}}<p class="error">{{$.Error}}</p>{{end}}
-  {{if .MediaFile}}<video src="/media/{{.ID}}" {{if .ThumbFile}}poster="/thumb/{{.ID}}"{{end}} controls preload="metadata" playsinline class="preview"></video>{{end}}
+  {{if .MediaFile}}<video src="/media/{{.ID}}" {{if .ThumbFile}}poster="/thumb/{{.ID}}"{{end}} controls preload="metadata" playsinline class="preview">{{if .SubtitleFile}}<track kind="subtitles" src="/subs/{{.ID}}.vtt" srclang="en" label="Subtitles">{{end}}</video>{{end}}
   <p class="muted">Status: <strong>{{.Status}}</strong> · uploaded {{ago .CreatedAt}}{{with duration .DurationS}} · {{.}}{{end}}{{if .EditedAt}} · edited {{ago .EditedAt}}{{end}}</p>
+  {{if .HoldReason}}<p class="warn"><strong>Held for review:</strong> {{.HoldReason}}</p>{{end}}
   {{if .OpenReports}}
   <div class="reported">
     <p><span class="badge">Reported {{.OpenReports}}×</span></p>
@@ -25,6 +26,18 @@
     <label for="nickname">Nickname <span class="muted">(blank = anonymous)</span></label>
     <input id="nickname" name="nickname" maxlength="30" value="{{.Nickname}}">
     <button type="submit">Save details</button>
+  </form>
+  <h2 class="section">Subtitles</h2>
+  {{if .SubtitleFile}}
+  <p>This video has subtitles. <a href="/subs/{{.ID}}.vtt" target="_blank" rel="noopener">See the file</a></p>
+  <form method="post" action="/v/{{.ID}}/subtitles/remove" class="buttons" data-confirm="Remove this video's subtitles?">
+    <button class="secondary">Remove subtitles</button>
+  </form>
+  {{else}}<p class="muted">No subtitles yet.</p>{{end}}
+  <form method="post" action="/v/{{.ID}}/subtitles" enctype="multipart/form-data" class="subs-form">
+    <label for="subtitles">{{if .SubtitleFile}}Replace with{{else}}Add{{end}} an .srt or .vtt file</label>
+    <input id="subtitles" name="subtitles" type="file" accept=".srt,.vtt,text/vtt" required>
+    <button type="submit">Upload subtitles</button>
   </form>
   <form method="post" action="/admin/videos/{{.ID}}/status" class="buttons spaced">
     <input type="hidden" name="next" value="/admin/videos/{{.ID}}">
