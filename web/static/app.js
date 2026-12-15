@@ -31,8 +31,35 @@
       v.addEventListener("click", function () { v.paused ? v.play() : v.pause(); });
     });
 
+    // Subtitles: one CC switch for the whole feed, remembered on this device.
+    var subsOn = localStorage.getItem("cittok-subs") !== "off";
+    var applySubs = function () {
+      videos.forEach(function (v) {
+        for (var i = 0; i < v.textTracks.length; i++) v.textTracks[i].mode = subsOn ? "showing" : "hidden";
+      });
+      feed.querySelectorAll(".cc").forEach(function (x) {
+        x.classList.toggle("on", subsOn);
+        x.setAttribute("aria-pressed", subsOn ? "true" : "false");
+        x.setAttribute("aria-label", subsOn ? "Subtitles on" : "Subtitles off");
+      });
+    };
+    applySubs();
+    // Lift subtitles above the title and caption at the bottom of each clip.
+    feed.querySelectorAll("track").forEach(function (t) {
+      t.addEventListener("load", function () {
+        var cues = t.track.cues || [];
+        for (var i = 0; i < cues.length; i++) { cues[i].snapToLines = false; cues[i].line = 68; }
+      });
+    });
+
     // One sound toggle for the whole feed.
     feed.addEventListener("click", function (e) {
+      if (e.target.closest(".cc")) {
+        subsOn = !subsOn;
+        try { localStorage.setItem("cittok-subs", subsOn ? "on" : "off"); } catch (err) {}
+        applySubs();
+        return;
+      }
       var b = e.target.closest(".sound");
       if (!b) return;
       muted = !muted;
@@ -43,6 +70,28 @@
       });
     });
   }
+
+  // ----- Installable app: register the service worker (needs HTTPS or
+  // localhost) and show an Install button where the browser offers one.
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register("/sw.js").catch(function () {});
+  }
+  var installBtn = document.getElementById("install-app");
+  var installEvent = null;
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    installEvent = e;
+    if (installBtn) installBtn.hidden = false;
+  });
+  window.addEventListener("appinstalled", function () {
+    installEvent = null;
+    if (installBtn) installBtn.hidden = true;
+  });
+  if (installBtn) installBtn.addEventListener("click", function () {
+    if (!installEvent) return;
+    installEvent.prompt();
+    installEvent.userChoice.then(function () { installEvent = null; installBtn.hidden = true; });
+  });
 
   // Reactions and reports without reloading the page (feed and video pages).
   document.addEventListener("submit", function (e) {
@@ -138,8 +187,10 @@
       if (busy) { e.preventDefault(); e.returnValue = ""; }
     });
 
+    var recorder = setupRecorder(up);
+
     up.addEventListener("submit", function (e) {
-      var file = up.querySelector("input[type=file]").files[0];
+      var file = recorder.file() || up.elements.file.files[0];
       if (!file) return; // let the browser show "please choose a file"
       e.preventDefault();
       busy = true;
@@ -160,6 +211,8 @@
       });
     });
 
+    // Subtitles are sent when the upload starts, so a resumed upload has
+    // already got them.
     var key = function (f) { return "cittok-upload:" + f.name + ":" + f.size + ":" + f.lastModified; };
 
     function showError(msg) {
@@ -197,6 +250,8 @@
       var fresh = function () {
         var body = new FormData();
         ["title", "caption", "nickname"].forEach(function (n) { body.append(n, up.elements[n].value); });
+        var subs = up.elements.subtitles && up.elements.subtitles.files[0];
+        if (subs) body.append("subtitles", subs, subs.name);
         body.append("filename", file.name);
         body.append("type", file.type);
         body.append("size", String(file.size));
@@ -282,5 +337,181 @@
         return step();
       });
     }
+  }
+  // ----- Record a video with the camera, right on the upload page. -----
+  // Browsers only allow the camera on HTTPS pages (and on localhost). Where
+  // that isn't available, phones and tablets can still open their camera
+  // app from the file picker.
+  function setupRecorder(form) {
+    var none = { file: function () { return null; } };
+    var btn = document.getElementById("record-btn");
+    var note = document.getElementById("record-note");
+    var box = document.getElementById("recorder");
+    var fileInput = form.elements.file;
+    if (!btn || !box) return none;
+    var canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+    var touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+
+    if (!canRecord) {
+      var cam = document.getElementById("file-camera");
+      if (touch && cam) {
+        // Opens the phone's own camera app; the clip comes back as a file.
+        var camFile = null;
+        var done = document.getElementById("recorded");
+        btn.hidden = false;
+        btn.addEventListener("click", function () { cam.click(); });
+        cam.addEventListener("change", function () {
+          if (!cam.files[0]) return;
+          camFile = cam.files[0];
+          fileInput.required = false;
+          fileInput.value = "";
+          done.hidden = false;
+          done.textContent = "🎥 Your recording is ready (" + (camFile.size / 1e6).toFixed(1) + " MB). Press Upload to send it.";
+        });
+        fileInput.addEventListener("change", function () {
+          if (fileInput.files[0]) { camFile = null; done.hidden = true; fileInput.required = true; }
+        });
+        return { file: function () { return camFile; } };
+      } else if (!window.isSecureContext) {
+        note.hidden = false;
+        note.textContent = "Recording from the camera here needs the site to be opened with https:// (ask the admin). You can still record with another app and upload the file.";
+      }
+      return none;
+    }
+
+    var view = document.getElementById("rec-view");
+    var time = document.getElementById("rec-time");
+    var b = {
+      start: document.getElementById("rec-start"), stop: document.getElementById("rec-stop"),
+      use: document.getElementById("rec-use"), again: document.getElementById("rec-again"),
+      flip: document.getElementById("rec-flip"), close: document.getElementById("rec-close")
+    };
+    var recorded = document.getElementById("recorded");
+    var stream = null, rec = null, chunks = [], blob = null, chosen = null, facing = "user", timer = null, t0 = 0;
+
+    var types = ["video/mp4;codecs=avc1,mp4a", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+    var mime = "";
+    for (var i = 0; i < types.length; i++) {
+      if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(types[i])) { mime = types[i]; break; }
+    }
+
+    var show = function (state) {
+      b.start.hidden = state !== "ready";
+      b.stop.hidden = state !== "recording";
+      b.use.hidden = b.again.hidden = state !== "review";
+      b.flip.hidden = state !== "ready" || !multiCam;
+    };
+    var multiCam = false;
+
+    var stopCamera = function () {
+      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      stream = null;
+    };
+    var clock = function () {
+      var s = Math.floor((Date.now() - t0) / 1000);
+      time.textContent = "● " + Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
+    };
+    var openCamera = function () {
+      stopCamera();
+      time.textContent = "Starting the camera…";
+      return navigator.mediaDevices.getUserMedia({
+        video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: true
+      }).then(function (s) {
+        stream = s;
+        view.removeAttribute("src");
+        view.srcObject = s;
+        view.muted = true;
+        view.controls = false;
+        view.play().catch(function () {});
+        time.textContent = "";
+        show("ready");
+        return navigator.mediaDevices.enumerateDevices().then(function (d) {
+          multiCam = d.filter(function (x) { return x.kind === "videoinput"; }).length > 1;
+          show("ready");
+        }).catch(function () {});
+      }, function (err) {
+        time.textContent = err && err.name === "NotAllowedError"
+          ? "The camera is blocked. Allow camera and microphone for this site in the browser, then try again."
+          : "Couldn't start the camera. Is another app using it?";
+        show("none");
+      });
+    };
+
+    btn.hidden = false;
+    btn.addEventListener("click", function () {
+      box.hidden = false;
+      btn.hidden = true;
+      box.scrollIntoView({ block: "center" });
+      openCamera();
+    });
+    b.flip.addEventListener("click", function () {
+      facing = facing === "user" ? "environment" : "user";
+      openCamera();
+    });
+    b.start.addEventListener("click", function () {
+      if (!stream) return;
+      chunks = [];
+      try {
+        rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 2500000 } : undefined);
+      } catch (err) {
+        rec = new MediaRecorder(stream);
+      }
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = function () {
+        clearInterval(timer);
+        var type = (rec.mimeType || mime || "video/webm").split(";")[0];
+        blob = new Blob(chunks, { type: type });
+        stopCamera();
+        view.srcObject = null;
+        view.src = URL.createObjectURL(blob);
+        view.muted = false;
+        view.controls = true;
+        view.loop = true;
+        view.play().catch(function () {});
+        time.textContent = "Recorded " + time.textContent.replace("● ", "") + ". Watch it back, then use it or record again.";
+        show("review");
+      };
+      rec.start(1000);
+      t0 = Date.now();
+      clock();
+      timer = setInterval(clock, 500);
+      show("recording");
+    });
+    b.stop.addEventListener("click", function () { if (rec && rec.state !== "inactive") rec.stop(); });
+    b.again.addEventListener("click", function () {
+      if (view.src) URL.revokeObjectURL(view.src);
+      view.removeAttribute("src");
+      blob = null;
+      openCamera();
+    });
+    b.use.addEventListener("click", function () {
+      var ext = blob.type.indexOf("mp4") >= 0 ? ".mp4" : ".webm";
+      var stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+      chosen = new File([blob], "recording-" + stamp + ext, { type: blob.type, lastModified: Date.now() });
+      fileInput.required = false;
+      fileInput.value = "";
+      recorded.hidden = false;
+      recorded.textContent = "🎥 Your recording is ready (" + (blob.size / 1e6).toFixed(1) + " MB). Add a title if you like, then press Upload.";
+      view.pause();
+      box.hidden = true;
+      btn.hidden = false;
+      btn.textContent = "🎥 Record a new one";
+    });
+    b.close.addEventListener("click", function () {
+      if (rec && rec.state !== "inactive") { rec.onstop = null; rec.stop(); clearInterval(timer); }
+      stopCamera();
+      view.pause();
+      box.hidden = true;
+      btn.hidden = false;
+    });
+    // Picking a file replaces the recording.
+    fileInput.addEventListener("change", function () {
+      if (fileInput.files[0]) {
+        chosen = null;
+        recorded.hidden = true;
+        fileInput.required = true;
+      }
+    });
+    return { file: function () { return chosen; } };
   }
 })();

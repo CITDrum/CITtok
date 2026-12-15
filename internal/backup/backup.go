@@ -109,7 +109,7 @@ func Create(ctx context.Context, d *sql.DB, o Options) (*Info, error) {
 	}
 	files := 1
 	if !o.DatabaseOnly {
-		for _, dir := range []string{"media", "thumbs"} {
+		for _, dir := range []string{"media", "thumbs", "subs"} {
 			n, err := addDir(ctx, tw, filepath.Join(o.DataDir, dir), dir)
 			if err != nil {
 				return nil, err
@@ -322,7 +322,7 @@ func Restore(o RestoreOptions) (int, error) {
 			}
 		}
 	}
-	for _, dir := range []string{"", "media", "thumbs", "uploads"} {
+	for _, dir := range []string{"", "media", "thumbs", "subs", "uploads"} {
 		if err := os.MkdirAll(filepath.Join(o.DataDir, dir), 0o750); err != nil {
 			return 0, err
 		}
@@ -353,14 +353,14 @@ func Restore(o RestoreOptions) (int, error) {
 }
 
 // safeDest maps an archive entry to a path in the data folder, allowing only
-// the database and files directly inside media/ and thumbs/.
+// the database and files directly inside media/, thumbs/ and subs/.
 func safeDest(dataDir, name string) (string, bool) {
 	name = path.Clean(name)
 	if name == "cittok.db" {
 		return filepath.Join(dataDir, name), true
 	}
 	dir, file := path.Split(name)
-	if (dir != "media/" && dir != "thumbs/") || file == "" || file == "." || file == ".." ||
+	if (dir != "media/" && dir != "thumbs/" && dir != "subs/") || file == "" || file == "." || file == ".." ||
 		strings.ContainsAny(file, `/\:`) {
 		return "", false
 	}

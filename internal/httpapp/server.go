@@ -82,6 +82,10 @@ func New(cfg config.Config, d *sql.DB, worker *video.Worker, log *slog.Logger) (
 		Log:       log,
 		pages:     map[string]*template.Template{},
 	}
+	if worker.Blocked == nil {
+		f := s.Filter
+		worker.Blocked = func(text string) bool { return f.Blocked(text) != "" }
+	}
 	funcs := template.FuncMap{
 		"emojis":   func() []string { return video.Emojis },
 		"duration": fmtDuration,
@@ -108,7 +112,7 @@ func New(cfg config.Config, d *sql.DB, worker *video.Worker, log *slog.Logger) (
 	}
 	s.assetVer = hex.EncodeToString(h.Sum(nil))[:10]
 	for _, p := range []string{"gallery", "watch", "feed", "upload", "status", "login", "admin", "admin_list", "edit",
-		"report", "mine", "audit", "system"} {
+		"report", "mine", "audit", "system", "offline"} {
 		t, err := template.New("").Funcs(funcs).ParseFS(web.Templates,
 			"templates/layout.html", "templates/"+p+".html")
 		if err != nil {
@@ -125,6 +129,10 @@ func (s *Server) Handler() http.Handler {
 	static, _ := fs.Sub(web.Static, "static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheFor(time.Hour, http.FileServerFS(static))))
 	mux.HandleFunc("GET /healthz", s.healthz)
+	mux.HandleFunc("GET /manifest.webmanifest", s.manifest)
+	mux.HandleFunc("GET /sw.js", s.serviceWorker)
+	mux.HandleFunc("GET /offline", s.offline)
+	mux.Handle("GET /favicon.ico", http.RedirectHandler("/static/icons/favicon-32.png", http.StatusMovedPermanently))
 
 	// Everyone in the classroom
 	mux.HandleFunc("GET /{$}", s.gallery)
@@ -145,6 +153,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v/{id}/report", s.report)
 	mux.HandleFunc("GET /mine", s.mine)
 	mux.HandleFunc("POST /mine/{id}/remove", s.removeMine)
+	mux.HandleFunc("GET /subs/{id}", s.subs)
+	mux.HandleFunc("POST /v/{id}/subtitles", s.addSubtitles)
+	mux.HandleFunc("POST /v/{id}/subtitles/remove", s.removeSubtitles)
 
 	// Admin
 	mux.HandleFunc("GET /admin", s.adminHome)
@@ -338,21 +349,24 @@ func allowByIP(l *admin.Limiter, r *http.Request) bool {
 }
 
 var actionLabels = map[string]string{
-	"uploaded":            "Uploaded",
-	"status_approved":     "Published",
-	"status_rejected":     "Rejected",
-	"status_removed":      "Removed",
-	"status_pending":      "Sent to review",
-	"edited":              "Edited details",
-	"hidden_by_reports":   "Hidden by reports",
-	"reports_dismissed":   "Reports dismissed",
-	"removed_by_uploader": "Removed by uploader",
-	"passcode_changed":    "Passcode changed",
-	"signed_in":           "Admin signed in",
-	"backup_created":      "Backup written",
-	"disk_low":            "Storage running low",
-	"disk_ok":             "Storage OK again",
-	"files_deleted":       "Files deleted for good",
+	"uploaded":             "Uploaded",
+	"status_approved":      "Published",
+	"status_rejected":      "Rejected",
+	"status_removed":       "Removed",
+	"status_pending":       "Sent to review",
+	"edited":               "Edited details",
+	"hidden_by_reports":    "Hidden by reports",
+	"reports_dismissed":    "Reports dismissed",
+	"removed_by_uploader":  "Removed by uploader",
+	"passcode_changed":     "Passcode changed",
+	"signed_in":            "Admin signed in",
+	"backup_created":       "Backup written",
+	"disk_low":             "Storage running low",
+	"disk_ok":              "Storage OK again",
+	"files_deleted":        "Files deleted for good",
+	"subtitles_added":      "Subtitles added",
+	"subtitles_removed":    "Subtitles removed",
+	"flagged_by_screening": "Held by automatic screening",
 }
 
 func actionLabel(a string) string {

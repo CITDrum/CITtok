@@ -38,6 +38,36 @@ docker compose up -d
 docker compose exec -it cittok cittok init
 ```
 
+## HTTPS: camera recording and the installable app
+
+Everything works over plain `http://` on the classroom network, with two exceptions that
+browsers only allow on `https://` pages (or on `localhost`):
+
+- **Recording with the camera** on the upload page. Without HTTPS, phones and tablets still get a
+  **Record with camera** button that opens their own camera app; laptops and Chromebooks can only
+  upload a file.
+- **Installing CITtok as an app** (the **Install app** button, or "Add to Home Screen").
+
+To turn them on, put [Caddy](https://caddyserver.com) in front of CITtok on the same server. With
+`tls internal` Caddy makes its own certificate, so no internet access or domain is needed:
+
+```sh
+sudo apt install caddy
+sudo tee /etc/caddy/Caddyfile >/dev/null <<'CADDY'
+cittok.local {
+	tls internal
+	reverse_proxy localhost:8080
+}
+CADDY
+sudo systemctl reload caddy
+```
+
+Set `secure_cookies = true` in `cittok.toml` and restart CITtok. Then each device needs to trust
+Caddy's certificate once: copy `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt`
+from the server and install it as a trusted certificate authority (on managed Chromebooks, push it
+from the Google Admin console under Devices > Networks > Certificates). Students then use
+`https://cittok.local`. The Docker Compose setup already includes Caddy; see `deploy/Caddyfile`.
+
 ## Everyday commands
 
 | Command | What it does |

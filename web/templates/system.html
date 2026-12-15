@@ -40,7 +40,7 @@
     <button name="kind" value="full" {{if $s.BackupRunning}}disabled{{end}}>Back up now</button>
     <button name="kind" value="db" class="secondary" {{if $s.BackupRunning}}disabled{{end}}>Back up database only</button>
   </form>
-  <p class="muted">A full backup copies the database, every video and every thumbnail into one <code>.tar</code> file in
+  <p class="muted">A full backup copies the database, every video, thumbnail and subtitle file into one <code>.tar</code> file in
     <code>{{$s.BackupDir}}</code>, keeping the newest {{if $s.BackupKeep}}{{$s.BackupKeep}}{{else}}(all){{end}}.
     The database-only backup is small and quick but has no videos. CITtok keeps running while it backs up.</p>
   {{if $s.BackupOnDisk}}<p class="warn">Backups are on the same disk as the videos, so they won't survive that disk failing.
@@ -60,6 +60,7 @@
     <tbody>
       <tr><td>Version</td><td><code>{{$s.Version}}</code></td></tr>
       <tr><td>Video conversion</td><td>{{if $s.FFmpeg}}ffmpeg at <code>{{$s.FFmpeg}}</code>{{else}}<span class="error">ffmpeg not found</span>: only MP4 and WebM files play{{end}}</td></tr>
+      <tr><td>Automatic screening</td><td>{{if $s.Screening}}On: <code>{{$s.Screening}}</code> checks every new video{{else}}Off <span class="muted">(optional; see <code>screen_command</code> in cittok.toml)</span>{{end}}</td></tr>
       <tr><td>Waiting to convert</td><td>{{$s.QueueLength}} video{{if ne $s.QueueLength 1}}s{{end}}</td></tr>
       <tr><td>Uploads in progress</td><td>{{$s.Uploading}} <span class="muted">(unfinished uploads are deleted after 2 days)</span></td></tr>
     </tbody>

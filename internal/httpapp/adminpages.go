@@ -83,14 +83,20 @@ func (s *Server) editForm(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, "counts", err)
 		return
 	}
+	s.renderEdit(w, r, http.StatusOK, v, map[string]string{
+		"saved": "Saved.", "dismissed": "Reports dismissed.",
+		"subs_saved": "Subtitles saved.", "subs_removed": "Subtitles removed.",
+	}[r.URL.Query().Get("notice")], "")
+}
+
+// renderEdit shows the admin's edit page for v.
+func (s *Server) renderEdit(w http.ResponseWriter, r *http.Request, status int, v *video.Video, notice, msg string) {
+	var err error
 	if v.ReportReasons, err = s.Videos.OpenReportReasons(r.Context(), v.ID); err != nil {
 		s.serverError(w, "report reasons", err)
 		return
 	}
-	s.render(w, r, http.StatusOK, "edit", pageData{
-		Title: "Edit video", IsAdmin: true, Video: v,
-		Notice: map[string]string{"saved": "Saved.", "dismissed": "Reports dismissed."}[r.URL.Query().Get("notice")],
-	})
+	s.render(w, r, status, "edit", pageData{Title: "Edit video", IsAdmin: true, Video: v, Notice: notice, Error: msg})
 }
 
 func (s *Server) saveDetails(w http.ResponseWriter, r *http.Request) {

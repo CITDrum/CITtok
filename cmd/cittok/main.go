@@ -106,6 +106,10 @@ func serve(cfg config.Config, log *slog.Logger) error {
 
 	worker := video.NewWorker(d, cfg.DataDir, cfg.FFmpeg, cfg.FFprobe, log)
 	worker.AutoPublish = !cfg.RequireApproval
+	if len(cfg.ScreenCommand) > 0 {
+		worker.Screen = &video.Screener{Command: cfg.ScreenCommand, Frames: cfg.ScreenFrames, Timeout: cfg.ScreenTimeout.Duration}
+		log.Info("automatic screening is on", "command", cfg.ScreenCommand[0])
+	}
 	go worker.Run(ctx)
 
 	app, err := httpapp.New(cfg, d, worker, log)

@@ -91,9 +91,10 @@ type SystemInfo struct {
 	QueueLength   int
 	Uploading     int
 	FFmpeg        string
-	MinutesLeft   int   // rough minutes of video that still fit
-	PurgeCount    int   // removed/rejected/failed videos with files still on disk
-	PurgeBytes    int64 // their size
+	Screening     string // the screening program, or "" when off
+	MinutesLeft   int    // rough minutes of video that still fit
+	PurgeCount    int    // removed/rejected/failed videos with files still on disk
+	PurgeBytes    int64  // their size
 }
 
 // BackupAge is how long ago the last backup was, for the page.
@@ -115,13 +116,17 @@ func (s *Server) systemInfo(ctx context.Context) SystemInfo {
 		BackupDir: s.Cfg.BackupPath(), BackupKeep: s.Cfg.BackupKeep,
 		LastBackup: backup.Last(ctx, s.DB), FFmpeg: s.Worker.FFmpeg,
 	}
+	if s.Worker.Screen != nil && len(s.Worker.Screen.Command) > 0 {
+		info.Screening = s.Worker.Screen.Command[0]
+	}
 	notes := map[string]string{
 		"media":   "converted videos",
 		"thumbs":  "thumbnails",
+		"subs":    "subtitles",
 		"uploads": "uploads waiting for conversion, and unfinished uploads",
 	}
 	var mediaBytes int64
-	for _, name := range []string{"media", "thumbs", "uploads"} {
+	for _, name := range []string{"media", "thumbs", "subs", "uploads"} {
 		n, b := folderUse(filepath.Join(s.Cfg.DataDir, name))
 		if name == "media" {
 			mediaBytes = b
