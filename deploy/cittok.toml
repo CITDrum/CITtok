@@ -47,3 +47,12 @@ uploads_per_hour = 5
 
 # Extra words to block in titles, captions and nicknames (a built-in list is always on).
 blocked_words = []
+
+# Optional automatic screening: a program run on every new video that can hold
+# it for the admin (for example an image-safety model). Off when empty.
+# See docs/SCREENING.md and deploy/screen/nudenet_screen.py.
+screen_command = []
+# Still frames passed to the program, spread across the video.
+screen_frames = 6
+# How long screening one video may take before it is held for a person.
+screen_timeout = "2m"

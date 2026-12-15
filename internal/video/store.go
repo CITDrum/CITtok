@@ -49,6 +49,11 @@ type Video struct {
 	CreatedAt  time.Time
 	ReviewedAt *time.Time
 	EditedAt   *time.Time
+	// SubtitleFile is a WebVTT file in subs/, or "".
+	SubtitleFile string
+	// HoldReason says why the video waits for the admin when no report put
+	// it there (for example automatic screening), or "".
+	HoldReason string
 
 	// Filled by list queries.
 	Reactions   map[string]int  // emoji -> count
@@ -65,7 +70,7 @@ type Store struct {
 }
 
 const videoCols = `id, title, caption, nickname, status, duration_s, width, height,
-	file_size, media_file, thumb_file, mime_type, uploader_id, created_at, reviewed_at, edited_at`
+	file_size, media_file, thumb_file, mime_type, uploader_id, created_at, reviewed_at, edited_at, subtitle_file, hold_reason`
 
 func scanVideo(row interface{ Scan(...any) error }) (*Video, error) {
 	var v Video
@@ -73,7 +78,7 @@ func scanVideo(row interface{ Scan(...any) error }) (*Video, error) {
 	var reviewed, edited sql.NullInt64
 	err := row.Scan(&v.ID, &v.Title, &v.Caption, &v.Nickname, &v.Status, &v.DurationS,
 		&v.Width, &v.Height, &v.FileSize, &v.MediaFile, &v.ThumbFile, &v.MimeType,
-		&v.UploaderID, &created, &reviewed, &edited)
+		&v.UploaderID, &created, &reviewed, &edited, &v.SubtitleFile, &v.HoldReason)
 	if err != nil {
 		return nil, err
 	}
@@ -262,7 +267,7 @@ func (s *Store) FillCounts(ctx context.Context, vs []*Video, visitor string) err
 func (s *Store) SetStatus(ctx context.Context, id, status, note string) error {
 	now := time.Now().Unix()
 	res, err := s.DB.ExecContext(ctx,
-		`UPDATE videos SET status = ?, reviewed_at = ? WHERE id = ? AND status NOT IN (?, ?)
+		`UPDATE videos SET status = ?, reviewed_at = ?, hold_reason = '' WHERE id = ? AND status NOT IN (?, ?)
 		 AND (? NOT IN (?, ?) OR media_file <> '')`,
 		status, now, id, StatusProcessing, StatusFailed, status, StatusApproved, StatusPending)
 	if err != nil {
@@ -510,13 +515,16 @@ func (s *Store) DeleteFiles(ctx context.Context, id, mediaDir, thumbDir, uploadD
 	if v.ThumbFile != "" {
 		del(filepath.Join(thumbDir, filepath.Base(v.ThumbFile)))
 	}
+	if v.SubtitleFile != "" {
+		del(filepath.Join(filepath.Dir(thumbDir), "subs", filepath.Base(v.SubtitleFile)))
+	}
 	if raws, _ := filepath.Glob(filepath.Join(uploadDir, v.ID+".*")); len(raws) > 0 {
 		for _, r := range raws {
 			del(r)
 		}
 	}
 	if _, err := s.DB.ExecContext(ctx,
-		`UPDATE videos SET media_file = '', thumb_file = '', file_size = 0 WHERE id = ?`, v.ID); err != nil {
+		`UPDATE videos SET media_file = '', thumb_file = '', subtitle_file = '', file_size = 0 WHERE id = ?`, v.ID); err != nil {
 		return freed, err
 	}
 	return freed, db.Audit(ctx, s.DB, "files_deleted", v.ID, fmt.Sprintf("%.1f MB freed", float64(freed)/1e6))

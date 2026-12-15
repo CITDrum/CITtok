@@ -2,12 +2,14 @@
 {{with .Video}}
 <article class="watch">
   <div class="player">
-    <video src="/media/{{.ID}}" {{if .ThumbFile}}poster="/thumb/{{.ID}}"{{end}} controls autoplay loop playsinline></video>
+    <video src="/media/{{.ID}}" {{if .ThumbFile}}poster="/thumb/{{.ID}}"{{end}} controls autoplay loop playsinline>{{if .SubtitleFile}}
+      <track kind="subtitles" src="/subs/{{.ID}}.vtt" srclang="en" label="Subtitles" default>{{end}}</video>
   </div>
   <div class="watch-info">
     {{if .Title}}<h1>{{.Title}}</h1>{{end}}
     <p class="muted">{{if .Nickname}}@{{.Nickname}}{{else}}Anonymous{{end}} · {{ago .CreatedAt}}{{with duration .DurationS}} · {{.}}{{end}}</p>
     {{if .Caption}}<p class="caption">{{.Caption}}</p>{{end}}
+    {{if .SubtitleFile}}<p class="muted small">Has subtitles: turn them on or off with the CC button in the player.</p>{{end}}
     <div class="actions row" data-video="{{.ID}}">
       {{$v := .}}
       {{range emojis}}

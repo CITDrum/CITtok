@@ -48,6 +48,12 @@ func (s *Server) resumePath(token string) string {
 	return filepath.Join(s.Worker.UploadDir(), token+".resume")
 }
 
+// subsPendingPath holds subtitles sent with a resumable upload until the
+// video itself has arrived.
+func (s *Server) subsPendingPath(token string) string {
+	return filepath.Join(s.Worker.UploadDir(), token+".resume-vtt")
+}
+
 // uploadLock serialises requests for one upload so two chunks never write
 // at the same time.
 func (s *Server) uploadLock(token string) func() {
@@ -130,6 +136,16 @@ func (s *Server) startUpload(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, msg)
 		return
 	}
+	var subs []byte
+	if f, hdr, err := r.FormFile("subtitles"); err == nil {
+		var msg string
+		subs, msg = s.readSubtitles(f, hdr.Filename)
+		f.Close()
+		if msg != "" {
+			jsonError(w, http.StatusBadRequest, msg)
+			return
+		}
+	}
 	if msg := s.spaceError(size); msg != "" {
 		jsonError(w, http.StatusInsufficientStorage, msg)
 		return
@@ -158,6 +174,12 @@ func (s *Server) startUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.Close()
+	if subs != nil {
+		// Kept beside the upload until it finishes.
+		if err := os.WriteFile(s.subsPendingPath(token), subs, 0o640); err != nil {
+			s.Log.Error("start upload: subtitles", "err", err)
+		}
+	}
 	writeJSON(w, map[string]any{"token": token, "offset": 0, "size": size, "chunk": chunkSize})
 }
 
@@ -292,6 +314,12 @@ func (s *Server) finishUpload(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusInternalServerError, "Something went wrong. Please try again.")
 		return
 	}
+	if subs, err := os.ReadFile(s.subsPendingPath(u.Token)); err == nil {
+		if err := s.Videos.SaveSubtitles(r.Context(), id, s.Worker.SubsDir(), subs, "subtitles_added", "with upload"); err != nil {
+			s.Log.Error("save subtitles", "video", id, "err", err)
+		}
+		os.Remove(s.subsPendingPath(u.Token))
+	}
 	s.DB.ExecContext(r.Context(), `DELETE FROM upload_sessions WHERE token = ?`, u.Token)
 	s.uploadLocks.Delete(u.Token)
 	s.Worker.Wake()
@@ -306,6 +334,7 @@ func (s *Server) cancelUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer s.uploadLock(u.Token)()
 	os.Remove(s.resumePath(u.Token))
+	os.Remove(s.subsPendingPath(u.Token))
 	s.DB.ExecContext(r.Context(), `DELETE FROM upload_sessions WHERE token = ?`, u.Token)
 	writeJSON(w, map[string]any{"ok": true})
 }
@@ -329,6 +358,7 @@ func (s *Server) cleanStaleUploads() (int, error) {
 	for _, t := range stale {
 		unlock := s.uploadLock(t)
 		os.Remove(s.resumePath(t))
+		os.Remove(s.subsPendingPath(t))
 		s.DB.Exec(`DELETE FROM upload_sessions WHERE token = ?`, t)
 		unlock()
 		s.uploadLocks.Delete(t)
@@ -341,6 +371,7 @@ func (s *Server) cleanStaleUploads() (int, error) {
 		s.DB.QueryRow(`SELECT COUNT(*) FROM upload_sessions WHERE token = ?`, token).Scan(&n)
 		if st, err := os.Stat(m); n == 0 && err == nil && time.Since(st.ModTime()) > time.Hour {
 			os.Remove(m)
+			os.Remove(s.subsPendingPath(token))
 			stale = append(stale, token)
 		}
 	}

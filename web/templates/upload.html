@@ -11,7 +11,31 @@
     <label for="nickname">Nickname <span class="muted">(optional, leave blank to stay anonymous)</span></label>
     <input id="nickname" name="nickname" maxlength="30" value="{{index .Form "nickname"}}">
     <label for="file">Video</label>
-    <input id="file" name="file" type="file" accept="video/*" required>
+    <div class="source" id="source">
+      <input id="file" name="file" type="file" accept="video/*" required>
+      <button type="button" class="secondary" id="record-btn" hidden>🎥 Record with camera</button>
+      <input id="file-camera" type="file" accept="video/*" capture="user" hidden tabindex="-1">
+    </div>
+    <p class="muted small" id="record-note" hidden></p>
+    <div class="recorder" id="recorder" hidden>
+      <video id="rec-view" playsinline muted></video>
+      <p class="rec-time" id="rec-time" aria-live="polite"></p>
+      <div class="buttons">
+        <button type="button" id="rec-start">● Start recording</button>
+        <button type="button" id="rec-stop" class="no" hidden>■ Stop</button>
+        <button type="button" id="rec-use" class="ok" hidden>Use this video</button>
+        <button type="button" id="rec-again" class="secondary" hidden>Record again</button>
+        <button type="button" id="rec-flip" class="secondary" hidden>Switch camera</button>
+        <button type="button" id="rec-close" class="secondary">Cancel</button>
+      </div>
+    </div>
+    <p class="recorded" id="recorded" hidden></p>
+    <details class="subs-field"{{if index .Form "subs"}} open{{end}}>
+      <summary>Add subtitles <span class="muted">(optional)</span></summary>
+      <p class="muted small">An .srt or .vtt file with what's said in the video. Viewers can turn them on with the CC button.
+        Videos made in some phone apps already have subtitles inside; those are kept automatically.</p>
+      <input id="subtitles" name="subtitles" type="file" accept=".srt,.vtt,text/vtt">
+    </details>
     <progress id="progress" max="100" value="0" hidden></progress>
     <button type="submit">Upload</button>
   </form>

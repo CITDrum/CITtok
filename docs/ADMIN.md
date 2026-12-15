@@ -21,8 +21,16 @@ every admin browser.
 3. It appears in the gallery and the swipe feed straight away.
    With `require_approval = true` in cittok.toml it waits in **Needs review** instead.
 
-Titles, captions and nicknames pass a word filter first. Add your own words with
+Titles, captions, nicknames and subtitles pass a word filter first. Add your own words with
 `blocked_words` in cittok.toml.
+
+Students can also **record with the camera** right on the upload page (this needs HTTPS; see
+INSTALL.md), and add **subtitles**: an `.srt` or `.vtt` file sent with the video, or added later
+from **My uploads**. Subtitles already inside a video file (some phone and editing apps add them)
+are kept automatically. Viewers turn them on and off with the **CC** button.
+
+If **automatic screening** is set up ([SCREENING.md](SCREENING.md)), a video the screener isn't
+sure about waits in **Needs review** with a 🤖 badge and the reason, instead of going live.
 
 ## The admin tabs
 
@@ -35,8 +43,8 @@ Titles, captions and nicknames pass a word filter first. Add your own words with
 | **Activity log** | Every upload, admin action, report-hiding, backup and storage warning, newest first. Filter by video code. |
 | **System** | Disk space, backups and server details. A ⚠️ on the tab means storage is low. |
 
-Click a video's title to **edit** its title, caption or nickname, see its report reasons, or
-view its history.
+Click a video's title to **edit** its title, caption or nickname, add, replace or remove its
+subtitles, see its report reasons, or view its history.
 
 ## Reports
 
@@ -81,6 +89,14 @@ The page warns when there has been no backup for over a week.
 To put a backup back, see "Restoring" in [INSTALL.md](INSTALL.md); it needs the server's command
 line.
 
+## Installing it as an app
+
+Over HTTPS, browsers offer to install CITtok: an **Install app** button appears in the top bar
+(Chrome, Edge, Chromebooks), or use **Share > Add to Home Screen** on an iPhone or iPad. It opens
+full screen like a phone app, with shortcuts to the feed and upload page. It still needs the
+classroom network; without it, it shows a short "You're offline" page. Videos are never stored on
+the device.
+
 ## Settings
 
 Admin pages only manage videos. Everything else is in `cittok.toml` on the server; restart
@@ -97,3 +113,4 @@ CITtok after changing it. The most useful ones:
 | `min_free_disk_mb` | `1024` | Refuse uploads below this |
 | `backup_dir` | data folder `/backups` | Where backups go |
 | `backup_keep` | `7` | How many backups to keep |
+| `screen_command` | (off) | Program that checks every new video; see [SCREENING.md](SCREENING.md) |

@@ -13,7 +13,7 @@ import (
 func TestBackupAndRestore(t *testing.T) {
 	ctx := context.Background()
 	data := t.TempDir()
-	for _, d := range []string{"media", "thumbs", "uploads"} {
+	for _, d := range []string{"media", "thumbs", "subs", "uploads"} {
 		os.MkdirAll(filepath.Join(data, d), 0o750)
 	}
 	d, err := db.Open(ctx, filepath.Join(data, "cittok.db"))
@@ -25,14 +25,15 @@ func TestBackupAndRestore(t *testing.T) {
 	os.WriteFile(filepath.Join(data, "media", "AAAA2222.mp4"), []byte("video bytes"), 0o640)
 	os.WriteFile(filepath.Join(data, "media", "BBBB3333.mp4.part"), []byte("half"), 0o640)
 	os.WriteFile(filepath.Join(data, "thumbs", "AAAA2222.jpg"), []byte("jpeg"), 0o640)
+	os.WriteFile(filepath.Join(data, "subs", "AAAA2222.vtt"), []byte("WEBVTT"), 0o640)
 
 	out := filepath.Join(data, "backups")
 	info, err := Create(ctx, d, Options{DataDir: data, OutDir: out, Keep: 2, Version: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Files != 3 {
-		t.Fatalf("files = %d, want 3 (db, video, thumb)", info.Files)
+	if info.Files != 4 {
+		t.Fatalf("files = %d, want 4 (db, video, thumb, subtitles)", info.Files)
 	}
 	if last := Last(ctx, d); last == nil || last.Path != info.Path {
 		t.Fatalf("last backup not recorded: %+v", last)
@@ -51,11 +52,14 @@ func TestBackupAndRestore(t *testing.T) {
 	// Restore into an empty folder.
 	dest := t.TempDir()
 	n, err := Restore(RestoreOptions{Archive: info.Path, DataDir: dest})
-	if err != nil || n != 3 {
+	if err != nil || n != 4 {
 		t.Fatalf("restore = %d, %v", n, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dest, "media", "AAAA2222.mp4")); string(b) != "video bytes" {
 		t.Fatal("video not restored")
+	}
+	if b, _ := os.ReadFile(filepath.Join(dest, "subs", "AAAA2222.vtt")); string(b) != "WEBVTT" {
+		t.Errorf("restored subtitles = %q", b)
 	}
 	if _, err := os.Stat(filepath.Join(dest, "media", "BBBB3333.mp4.part")); !os.IsNotExist(err) {
 		t.Fatal("unfinished file was backed up")

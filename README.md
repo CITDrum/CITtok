@@ -10,9 +10,11 @@ A lightweight, self-hosted short-video feed for one classroom, inspired by TikTo
 - Big uploads go up in pieces and pick up where they stopped after a dropped connection or a page reload
 - Admin System page: disk space with low-storage warnings, "delete for good" to free space, and one-click backups
 - `cittok backup` / `cittok restore` (plus a nightly systemd timer), and `cittok loadtest` to check a server can handle a class
+- Record with the camera right on the upload page, add subtitles (.srt or .vtt, or kept from inside the video), and install CITtok as an app on phones, tablets and Chromebooks
+- Optional automatic screening: plug in a program (an example using the NudeNet model is included) that holds doubtful videos for the admin
 - One Go binary + SQLite + ffmpeg; runs on an ordinary Linux PC (about 15 MB of RAM when idle, about 25 MB serving 60 students)
 
-**Status:** phase 3 (operations). Phase 1 was the classroom MVP (anonymous uploads, ffmpeg conversion, gallery, swipe feed, emoji reactions, reports, admin edits); phase 2 added report reasons, the reported queue, the activity log, My uploads and Most loved. Phase 3 adds resumable uploads, backups and restore, disk-space warnings, the System page, a load-test command, and the install and admin guides.
+**Status:** phase 4 (polish). Phase 1 was the classroom MVP (anonymous uploads, ffmpeg conversion, gallery, swipe feed, emoji reactions, reports, admin edits); phase 2 added report reasons, the reported queue, the activity log, My uploads and Most loved. Phase 3 added resumable uploads, backups and restore, disk-space warnings, the System page, a load-test command, and the install and admin guides. Phase 4 adds camera recording, subtitles, the installable app and optional automatic screening.
 
 ## Quick start (development)
 
@@ -23,7 +25,7 @@ make run        # http://localhost:8080, admin at /admin
 make test
 ```
 
-See [docs/INSTALL.md](docs/INSTALL.md) for installing, backups and upgrades, and [docs/ADMIN.md](docs/ADMIN.md) for running it day to day.
+See [docs/INSTALL.md](docs/INSTALL.md) for installing, HTTPS, backups and upgrades, [docs/PROXMOX.md](docs/PROXMOX.md) for a Proxmox VE server, [docs/ADMIN.md](docs/ADMIN.md) for running it day to day, and [docs/SCREENING.md](docs/SCREENING.md) for automatic screening.
 
 ## Layout
 
@@ -38,7 +40,8 @@ internal/backup/     backup and restore (.tar with a SQLite snapshot + videos)
 internal/loadtest/   simulated classroom traffic
 internal/httpapp/    routes, middleware, page rendering
 web/                 embedded templates and static files
-deploy/              systemd unit + nightly backup timer, Dockerfile, docker compose, Caddyfile
+deploy/              systemd unit + nightly backup timer, Dockerfile, docker compose, Caddyfile,
+                     screen/ example screening program
 ```
 
 ## License

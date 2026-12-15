@@ -2,6 +2,7 @@
 <section class="card">
   <h1>My uploads</h1>
   {{if .Notice}}<p class="notice">{{.Notice}}</p>{{end}}
+  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
   <p class="muted">Videos uploaded from this browser. Another device, or clearing your cookies, starts a fresh list.</p>
   {{if .Videos}}
   <ul class="mine">
@@ -12,8 +13,18 @@
         <p class="t"><a href="{{if eq .Status "approved"}}/v/{{.ID}}{{else}}/status/{{.ID}}{{end}}">{{if .Title}}{{.Title}}{{else}}Untitled{{end}}</a></p>
         <p class="muted small">
           {{if eq .Status "approved"}}Live{{else if eq .Status "pending"}}Waiting for the admin{{else if eq .Status "processing"}}Processing{{else if eq .Status "rejected"}}Not approved{{else if eq .Status "removed"}}Taken down{{else}}Couldn't be processed{{end}}
-          · {{ago .CreatedAt}}{{$v := .}}{{with total .Reactions}} · {{.}} reactions{{end}} · code <span class="code">{{.ID}}</span>
+          · {{ago .CreatedAt}}{{$v := .}}{{with total .Reactions}} · {{.}} reactions{{end}} · code <span class="code">{{.ID}}</span>{{if .SubtitleFile}} · CC{{end}}
         </p>
+        {{if or (eq .Status "approved") (eq .Status "pending") (eq .Status "processing") (eq .Status "rejected")}}
+        <details class="subs-field">
+          <summary class="small">{{if .SubtitleFile}}Change subtitles{{else}}Add subtitles{{end}}</summary>
+          <form method="post" action="/v/{{.ID}}/subtitles" enctype="multipart/form-data" class="row subs-form">
+            <input name="subtitles" type="file" accept=".srt,.vtt,text/vtt" required aria-label="Subtitle file (.srt or .vtt)">
+            <button class="small-btn">Save</button>
+          </form>
+          {{if .SubtitleFile}}<form method="post" action="/v/{{.ID}}/subtitles/remove" class="inline"><button class="link small">Remove subtitles</button></form>{{end}}
+        </details>
+        {{end}}
       </div>
       {{if or (eq .Status "approved") (eq .Status "pending") (eq .Status "rejected")}}
       <form method="post" action="/mine/{{.ID}}/remove" class="inline" data-confirm="Take this video down? Only the admin can put it back.">

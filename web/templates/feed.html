@@ -5,8 +5,11 @@
 <div class="feed" id="feed">
   {{range .Videos}}
   <section class="clip" id="v-{{.ID}}">
-    <video src="/media/{{.ID}}" {{if .ThumbFile}}poster="/thumb/{{.ID}}"{{end}} loop playsinline muted preload="none"></video>
-    <button class="sound" type="button" aria-label="Turn sound on">🔇</button>
+    <video src="/media/{{.ID}}" {{if .ThumbFile}}poster="/thumb/{{.ID}}"{{end}} loop playsinline muted preload="none">{{if .SubtitleFile}}<track kind="subtitles" src="/subs/{{.ID}}.vtt" srclang="en" label="Subtitles" default>{{end}}</video>
+    <div class="clip-buttons">
+      {{if .SubtitleFile}}<button class="cc on" type="button" aria-pressed="true" aria-label="Subtitles on" title="Subtitles">CC</button>{{end}}
+      <button class="sound" type="button" aria-label="Turn sound on">🔇</button>
+    </div>
     <div class="overlay">
       <div class="meta">
         <p class="who">{{if .Nickname}}@{{.Nickname}}{{else}}Anonymous{{end}} · {{ago .CreatedAt}}</p>
