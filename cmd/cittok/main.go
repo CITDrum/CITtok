@@ -3,6 +3,9 @@
 //	cittok [-config path] serve      start the web server (default)
 //	cittok [-config path] init       create the data folder and set the admin passcode
 //	cittok [-config path] passcode   change the admin passcode
+//	cittok [-config path] backup     write a backup file (see -h on the command)
+//	cittok [-config path] restore F  restore a backup file into the data folder
+//	cittok loadtest -url URL         simulate a class of viewers against a server
 //	cittok version                   print the version
 package main
 
@@ -23,9 +26,12 @@ import (
 	"golang.org/x/term"
 
 	"github.com/CITDrum/CITtok/internal/admin"
+	"github.com/CITDrum/CITtok/internal/backup"
 	"github.com/CITDrum/CITtok/internal/config"
 	"github.com/CITDrum/CITtok/internal/db"
 	"github.com/CITDrum/CITtok/internal/httpapp"
+	"github.com/CITDrum/CITtok/internal/loadtest"
+	"github.com/CITDrum/CITtok/internal/video"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -34,7 +40,7 @@ var version = "dev"
 func main() {
 	configPath := flag.String("config", "/etc/cittok/cittok.toml", "path to the config file (optional)")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: cittok [-config path] [serve|init|passcode|version]\n")
+		fmt.Fprintf(os.Stderr, "usage: cittok [-config path] [serve|init|passcode|backup|restore|loadtest|version]\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -45,6 +51,12 @@ func main() {
 	}
 	if cmd == "version" {
 		fmt.Println(version)
+		return
+	}
+	if cmd == "loadtest" {
+		if err := loadtest.Main(flag.Args()[1:], os.Stdout); err != nil {
+			fatal(err)
+		}
 		return
 	}
 
@@ -61,6 +73,10 @@ func main() {
 		err = initCmd(cfg, false)
 	case "passcode":
 		err = initCmd(cfg, true)
+	case "backup":
+		err = backupCmd(cfg, flag.Args()[1:])
+	case "restore":
+		err = restoreCmd(cfg, flag.Args()[1:])
 	default:
 		flag.Usage()
 		os.Exit(2)
@@ -88,10 +104,17 @@ func serve(cfg config.Config, log *slog.Logger) error {
 	}
 	defer d.Close()
 
-	app, err := httpapp.New(cfg, d, log)
+	worker := video.NewWorker(d, cfg.DataDir, cfg.FFmpeg, cfg.FFprobe, log)
+	worker.AutoPublish = !cfg.RequireApproval
+	go worker.Run(ctx)
+
+	app, err := httpapp.New(cfg, d, worker, log)
 	if err != nil {
 		return err
 	}
+	app.Version = version
+	app.BaseCtx = ctx
+	go app.RunMaintenance(ctx)
 	if ok, _ := app.Admin.HasPasscode(ctx); !ok {
 		log.Warn("no admin passcode set; run `cittok init` to set one")
 	}
@@ -188,4 +211,61 @@ func readPasscode() (string, error) {
 		return "", errors.New("passcodes do not match")
 	}
 	return string(a), nil
+}
+
+// backupCmd writes one backup file. It is safe to run while the server is up.
+func backupCmd(cfg config.Config, args []string) error {
+	fs := flag.NewFlagSet("backup", flag.ExitOnError)
+	out := fs.String("out", cfg.BackupPath(), "folder to write the backup file to")
+	keep := fs.Int("keep", cfg.BackupKeep, "how many backup files to keep in that folder (0 keeps all)")
+	dbOnly := fs.Bool("db-only", false, "back up only the database (small and quick), not the videos")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: cittok [-config path] backup [-out folder] [-keep n] [-db-only]")
+		fs.PrintDefaults()
+	}
+	fs.Parse(args)
+
+	ctx := context.Background()
+	d, err := db.Open(ctx, cfg.DBPath())
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	info, err := backup.Create(ctx, d, backup.Options{
+		DataDir: cfg.DataDir, OutDir: *out, Keep: *keep, DatabaseOnly: *dbOnly, Version: version,
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Backup written: %s (%d files, %.1f MB, took %s)\n",
+		info.Path, info.Files, float64(info.Size)/1e6, info.Took)
+	return nil
+}
+
+// restoreCmd unpacks a backup file into the data folder.
+func restoreCmd(cfg config.Config, args []string) error {
+	fs := flag.NewFlagSet("restore", flag.ExitOnError)
+	force := fs.Bool("force", false, "replace the existing database (it is kept as cittok.db.before-restore-<time>)")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: cittok [-config path] restore [-force] cittok-backup-....tar")
+		fmt.Fprintln(os.Stderr, "Stop CITtok before restoring.")
+		fs.PrintDefaults()
+	}
+	fs.Parse(args)
+	if fs.NArg() != 1 {
+		fs.Usage()
+		os.Exit(2)
+	}
+	n, err := backup.Restore(backup.RestoreOptions{Archive: fs.Arg(0), DataDir: cfg.DataDir, Force: *force})
+	if err != nil {
+		return err
+	}
+	// Opening the database checks it and applies any newer migrations.
+	d, err := db.Open(context.Background(), cfg.DBPath())
+	if err != nil {
+		return fmt.Errorf("restored %d files, but the database will not open: %w", n, err)
+	}
+	d.Close()
+	fmt.Printf("Restored %d files into %s. Start CITtok again.\n", n, cfg.DataDir)
+	return nil
 }

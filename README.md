@@ -2,11 +2,17 @@
 
 A lightweight, self-hosted short-video feed for one classroom, inspired by TikTok and Vine.
 
-- Anonymous uploads, one shared feed, emoji reactions only
-- Every video waits for admin approval before it appears
-- One Go binary + SQLite + ffmpeg; runs on an ordinary Linux PC (about 15 MB of RAM when idle)
+- Anonymous uploads, emoji reactions only
+- Home page gallery of every video (sorted by Newest or Most loved), plus a full-screen swipe feed at `/feed`
+- "My uploads" lets students see and take down what they posted from their own browser, still without an account
+- Videos publish right away; the admin can edit or remove them, and reported videos are hidden until reviewed (set `require_approval = true` to approve everything first)
+- Reports carry a reason; the admin sees reported videos (even below the hiding threshold), can keep or remove them, and has an activity log of every moderation event at `/admin/log`
+- Big uploads go up in pieces and pick up where they stopped after a dropped connection or a page reload
+- Admin System page: disk space with low-storage warnings, "delete for good" to free space, and one-click backups
+- `cittok backup` / `cittok restore` (plus a nightly systemd timer), and `cittok loadtest` to check a server can handle a class
+- One Go binary + SQLite + ffmpeg; runs on an ordinary Linux PC (about 15 MB of RAM when idle, about 25 MB serving 60 students)
 
-**Status:** phase 0 (foundation). The server, database and admin passcode sign-in work; uploads and the feed arrive in phase 1.
+**Status:** phase 3 (operations). Phase 1 was the classroom MVP (anonymous uploads, ffmpeg conversion, gallery, swipe feed, emoji reactions, reports, admin edits); phase 2 added report reasons, the reported queue, the activity log, My uploads and Most loved. Phase 3 adds resumable uploads, backups and restore, disk-space warnings, the System page, a load-test command, and the install and admin guides.
 
 ## Quick start (development)
 
@@ -17,18 +23,22 @@ make run        # http://localhost:8080, admin at /admin
 make test
 ```
 
-See [docs/INSTALL.md](docs/INSTALL.md) for installing on a classroom PC.
+See [docs/INSTALL.md](docs/INSTALL.md) for installing, backups and upgrades, and [docs/ADMIN.md](docs/ADMIN.md) for running it day to day.
 
 ## Layout
 
 ```
-cmd/cittok/          entry point: serve, init, passcode, version
+cmd/cittok/          entry point: serve, init, passcode, backup, restore, loadtest, version
 internal/config/     cittok.toml + environment variables
 internal/db/         SQLite (WAL), embedded SQL migrations
 internal/admin/      admin passcode, sessions, login rate limit
+internal/video/      video store, ffmpeg conversion queue, reactions, reports
+internal/moderation/ word filter for titles, captions and nicknames
+internal/backup/     backup and restore (.tar with a SQLite snapshot + videos)
+internal/loadtest/   simulated classroom traffic
 internal/httpapp/    routes, middleware, page rendering
 web/                 embedded templates and static files
-deploy/              systemd unit, Dockerfile, docker compose, Caddyfile
+deploy/              systemd unit + nightly backup timer, Dockerfile, docker compose, Caddyfile
 ```
 
 ## License

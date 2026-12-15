@@ -1,0 +1,38 @@
+{{define "content"}}
+<section class="wide">
+  {{template "admintabs" .}}
+  {{$s := .Status}}
+  {{if .Videos}}
+  <table class="list">
+    <thead><tr><th></th><th>Title</th><th>By</th><th>Uploaded</th><th>Reactions</th><th>Reports</th><th></th></tr></thead>
+    <tbody>
+    {{range .Videos}}{{$v := .}}
+    <tr>
+      <td>{{if .ThumbFile}}<img src="/thumb/{{.ID}}" alt="" width="54">{{end}}</td>
+      <td><a href="/admin/videos/{{.ID}}">{{if .Title}}{{.Title}}{{else}}(no title){{end}}</a><br><span class="muted">{{.ID}}</span></td>
+      <td>{{if .Nickname}}@{{.Nickname}}{{else}}Anonymous{{end}}</td>
+      <td>{{ago .CreatedAt}}</td>
+      <td>{{range $e := emojis}}{{with index $v.Reactions $e}}{{$e}}{{.}} {{end}}{{end}}</td>
+      <td>{{if .OpenReports}}<span class="badge small">{{.OpenReports}}</span>{{end}}</td>
+      <td>
+        <form method="post" action="/admin/videos/{{.ID}}/status" class="buttons">
+          <input type="hidden" name="next" value="/admin/videos?status={{$s}}">
+          {{if eq .Status "approved"}}<button name="action" value="remove" class="no">Remove</button>
+          {{else if and .MediaFile (or (eq .Status "rejected") (eq .Status "removed"))}}<button name="action" value="restore" class="ok">Publish</button>{{end}}
+        </form>
+        {{if and (or .MediaFile .ThumbFile .FileSize) (or (eq .Status "rejected") (eq .Status "removed") (eq .Status "failed"))}}
+        <form method="post" action="/admin/videos/{{.ID}}/delete-files" class="inline" data-confirm="Delete this video's files for good? It can't be published again.">
+          <input type="hidden" name="next" value="/admin/videos?status={{$s}}">
+          <button class="secondary">Delete for good</button>
+        </form>
+        {{else if and (not .MediaFile) (ne .Status "processing")}}<span class="muted">files deleted</span>{{end}}
+      </td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="empty">No {{if eq .Status "approved"}}published{{else}}{{.Status}}{{end}} videos.</p>
+  {{end}}
+</section>
+{{end}}

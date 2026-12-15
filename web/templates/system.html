@@ -1,0 +1,68 @@
+{{define "head"}}{{if .System.BackupRunning}}<meta http-equiv="refresh" content="5">{{end}}{{end}}
+{{define "content"}}
+{{$s := .System}}
+<section class="wide">
+  {{template "admintabs" .}}
+  {{if .Notice}}<p class="notice">{{.Notice}}</p>{{end}}
+
+  <h2 class="section">Storage</h2>
+  <div class="meter{{if $s.Disk.Full}} full{{else if $s.Disk.Low}} low{{end}}" role="img"
+       aria-label="Disk {{$s.Disk.UsedPercent}}% full">
+    <span style="width: {{$s.Disk.UsedPercent}}%"></span>
+  </div>
+  <p><strong>{{$s.Disk.FreeText}} free</strong> of {{$s.Disk.TotalText}} ({{$s.Disk.UsedPercent}}% used).
+    {{if gt $s.MinutesLeft 0}}Room for {{minutes $s.MinutesLeft}} of video at the current average size.{{end}}</p>
+  <p class="muted">You'll see a warning below {{bytes $s.Disk.WarnFree}} free; uploads stop below {{bytes $s.Disk.MinFree}}
+    (<code>warn_free_disk_mb</code> and <code>min_free_disk_mb</code> in cittok.toml).</p>
+  <table class="list">
+    <thead><tr><th>Folder</th><th>What's in it</th><th>Files</th><th>Size</th></tr></thead>
+    <tbody>
+    {{range $s.Folders}}<tr><td><code>{{.Name}}</code></td><td class="muted">{{.Note}}</td><td>{{.Files}}</td><td>{{.SizeText}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  <p class="muted">Data folder: <code>{{$s.DataDir}}</code>. Removed and rejected videos stay on disk, so you can
+    publish them again, until you delete them for good.</p>
+  {{if $s.PurgeCount}}
+  <form method="post" action="/admin/system/purge" class="buttons"
+        data-confirm="Delete the files of {{$s.PurgeCount}} removed, rejected or failed videos for good? They can't be published again.">
+    <button class="no">Free {{bytes $s.PurgeBytes}}: delete {{$s.PurgeCount}} removed, rejected or failed video{{if ne $s.PurgeCount 1}}s{{end}} for good</button>
+  </form>
+  {{end}}
+
+  <h2 class="section">Backups</h2>
+  {{if $s.BackupRunning}}<p class="notice">A {{if eq $s.BackupRunning "db"}}database-only{{else}}full{{end}} backup is running…</p>{{end}}
+  {{if $s.BackupError}}<p class="error">The last backup failed: {{$s.BackupError}}</p>{{end}}
+  {{with $s.LastBackup}}
+  <p>Last backup: <strong>{{$s.BackupAge}}</strong>, <code>{{.Name}}</code> ({{bytes .Size}}, {{.Files}} files{{if .DatabaseOnly}}, database only{{end}}).</p>
+  {{else}}<p class="warn">No backup has been made yet.</p>{{end}}
+  {{if and $s.LastBackup $s.BackupStale}}<p class="warn">The last backup is more than a week old.</p>{{end}}
+  <form method="post" action="/admin/system/backup" class="buttons">
+    <button name="kind" value="full" {{if $s.BackupRunning}}disabled{{end}}>Back up now</button>
+    <button name="kind" value="db" class="secondary" {{if $s.BackupRunning}}disabled{{end}}>Back up database only</button>
+  </form>
+  <p class="muted">A full backup copies the database, every video and every thumbnail into one <code>.tar</code> file in
+    <code>{{$s.BackupDir}}</code>, keeping the newest {{if $s.BackupKeep}}{{$s.BackupKeep}}{{else}}(all){{end}}.
+    The database-only backup is small and quick but has no videos. CITtok keeps running while it backs up.</p>
+  {{if $s.BackupOnDisk}}<p class="warn">Backups are on the same disk as the videos, so they won't survive that disk failing.
+    Copy them somewhere else, or set <code>backup_dir</code> to another disk.</p>{{end}}
+  {{if $s.Backups}}
+  <table class="list">
+    <thead><tr><th>Backup file</th><th>Made</th><th>Size</th><th></th></tr></thead>
+    <tbody>
+    {{range $s.Backups}}<tr><td><code>{{.Name}}</code></td><td>{{ago .At}}</td><td>{{bytes .Size}}</td>
+      <td><a href="/admin/system/backups/{{.Name}}" download>Download</a></td></tr>{{end}}
+    </tbody>
+  </table>
+  {{end}}
+
+  <h2 class="section">Server</h2>
+  <table class="list">
+    <tbody>
+      <tr><td>Version</td><td><code>{{$s.Version}}</code></td></tr>
+      <tr><td>Video conversion</td><td>{{if $s.FFmpeg}}ffmpeg at <code>{{$s.FFmpeg}}</code>{{else}}<span class="error">ffmpeg not found</span>: only MP4 and WebM files play{{end}}</td></tr>
+      <tr><td>Waiting to convert</td><td>{{$s.QueueLength}} video{{if ne $s.QueueLength 1}}s{{end}}</td></tr>
+      <tr><td>Uploads in progress</td><td>{{$s.Uploading}} <span class="muted">(unfinished uploads are deleted after 2 days)</span></td></tr>
+    </tbody>
+  </table>
+</section>
+{{end}}

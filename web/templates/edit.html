@@ -1,0 +1,46 @@
+{{define "content"}}
+{{with .Video}}
+<section class="card">
+  <p><a href="/admin/videos">← All videos</a>{{if eq .Status "approved"}} · <a href="/v/{{.ID}}">View</a>{{end}} · <a href="/admin/log?video={{.ID}}">History</a></p>
+  <h1>Edit video <span class="muted code">{{.ID}}</span></h1>
+  {{if $.Notice}}<p class="notice">{{$.Notice}}</p>{{end}}
+  {{if $.Error}}<p class="error">{{$.Error}}</p>{{end}}
+  {{if .MediaFile}}<video src="/media/{{.ID}}" {{if .ThumbFile}}poster="/thumb/{{.ID}}"{{end}} controls preload="metadata" playsinline class="preview"></video>{{end}}
+  <p class="muted">Status: <strong>{{.Status}}</strong> · uploaded {{ago .CreatedAt}}{{with duration .DurationS}} · {{.}}{{end}}{{if .EditedAt}} · edited {{ago .EditedAt}}{{end}}</p>
+  {{if .OpenReports}}
+  <div class="reported">
+    <p><span class="badge">Reported {{.OpenReports}}×</span></p>
+    {{template "reasonlist" .ReportReasons}}
+    <form method="post" action="/admin/videos/{{.ID}}/dismiss">
+      <input type="hidden" name="next" value="/admin/videos/{{.ID}}?notice=dismissed">
+      <button class="ok">Dismiss reports and keep it up</button>
+    </form>
+  </div>
+  {{end}}
+  <form method="post" action="/admin/videos/{{.ID}}">
+    <label for="title">Title</label>
+    <input id="title" name="title" maxlength="80" value="{{.Title}}">
+    <label for="caption">Caption</label>
+    <textarea id="caption" name="caption" maxlength="300" rows="3">{{.Caption}}</textarea>
+    <label for="nickname">Nickname <span class="muted">(blank = anonymous)</span></label>
+    <input id="nickname" name="nickname" maxlength="30" value="{{.Nickname}}">
+    <button type="submit">Save details</button>
+  </form>
+  <form method="post" action="/admin/videos/{{.ID}}/status" class="buttons spaced">
+    <input type="hidden" name="next" value="/admin/videos/{{.ID}}">
+    {{if eq .Status "pending"}}<button name="action" value="approve" class="ok">Publish</button><button name="action" value="reject" class="no">Reject</button>{{end}}
+    {{if eq .Status "approved"}}<button name="action" value="remove" class="no">Remove from feed</button>{{end}}
+    {{if and .MediaFile (or (eq .Status "rejected") (eq .Status "removed"))}}<button name="action" value="restore" class="ok">Publish</button>{{end}}
+  </form>
+  {{if or (eq .Status "rejected") (eq .Status "removed") (eq .Status "failed")}}
+  {{if or .MediaFile .ThumbFile .FileSize}}
+  <form method="post" action="/admin/videos/{{.ID}}/delete-files" class="buttons" data-confirm="Delete this video's files for good? It can't be published again.">
+    <input type="hidden" name="next" value="/admin/videos/{{.ID}}">
+    <button class="secondary">Delete files for good</button>
+    <span class="muted">Frees disk space. The video can't be published again.</span>
+  </form>
+  {{else}}<p class="muted">This video's files were deleted for good.</p>{{end}}
+  {{end}}
+</section>
+{{end}}
+{{end}}

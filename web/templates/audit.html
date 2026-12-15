@@ -1,0 +1,29 @@
+{{define "content"}}
+<section class="wide">
+  {{template "admintabs" .}}
+  <form method="get" action="/admin/log" class="filter">
+    <label for="video">Video code</label>
+    <input id="video" name="video" value="{{.Filter}}" placeholder="e.g. K7QM4XPA" autocomplete="off">
+    <button type="submit">Filter</button>
+    {{if .Filter}}<a href="/admin/log">Show everything</a>{{end}}
+  </form>
+  {{if .Audit}}
+  <table class="list">
+    <thead><tr><th>When</th><th>What</th><th>Video</th><th>Details</th></tr></thead>
+    <tbody>
+    {{range .Audit}}
+    <tr>
+      <td title="{{.CreatedAt.Format "2006-01-02 15:04:05"}}">{{.CreatedAt.Format "Jan 2, 3:04 PM"}}</td>
+      <td class="act act-{{.Action}}">{{action .Action}}</td>
+      <td>{{if .VideoID}}<a href="/admin/videos/{{.VideoID}}" class="code">{{.VideoID}}</a> <a href="/admin/log?video={{.VideoID}}" class="muted small" title="History of this video">history</a>{{end}}</td>
+      <td class="detail">{{.Detail}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{if .NextAuditID}}<p class="center"><a class="btn ghost" href="/admin/log?before={{.NextAuditID}}{{if .Filter}}&video={{.Filter}}{{end}}">Older entries</a></p>{{end}}
+  {{else}}
+  <p class="empty">{{if .Filter}}Nothing logged for {{.Filter}}.{{else}}Nothing logged yet.{{end}}</p>
+  {{end}}
+</section>
+{{end}}
