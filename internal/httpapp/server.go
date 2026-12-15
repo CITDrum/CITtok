@@ -18,6 +18,7 @@ import (
 
 	"github.com/CITDrum/CITtok/internal/admin"
 	"github.com/CITDrum/CITtok/internal/config"
+	"github.com/CITDrum/CITtok/internal/db"
 	"github.com/CITDrum/CITtok/internal/moderation"
 	"github.com/CITDrum/CITtok/internal/video"
 	"github.com/CITDrum/CITtok/web"
@@ -38,7 +39,13 @@ type Server struct {
 	Filter  *moderation.Filter
 	Limiter *admin.Limiter // admin passcode attempts
 	Uploads *admin.Limiter // uploads per device
-	Log     *slog.Logger
+	// UploadsIP backs up Uploads per network address, so clearing cookies
+	// does not reset the upload limit.
+	UploadsIP *admin.Limiter
+	Reacts    *admin.Limiter // reaction taps per device
+	Reports   *admin.Limiter // reports per device
+	ReportsIP *admin.Limiter // reports per network address
+	Log       *slog.Logger
 
 	pages map[string]*template.Template
 }
@@ -54,8 +61,13 @@ func New(cfg config.Config, d *sql.DB, worker *video.Worker, log *slog.Logger) (
 		Filter:  moderation.NewFilter(cfg.BlockedWords),
 		Limiter: &admin.Limiter{Max: 10, Window: 15 * time.Minute},
 		Uploads: &admin.Limiter{Max: cfg.UploadsPerHour, Window: time.Hour},
-		Log:     log,
-		pages:   map[string]*template.Template{},
+		// A few devices can share an address, so the per-address limits are looser.
+		UploadsIP: &admin.Limiter{Max: cfg.UploadsPerHour * 4, Window: time.Hour},
+		Reacts:    &admin.Limiter{Max: 60, Window: time.Minute},
+		Reports:   &admin.Limiter{Max: 10, Window: time.Hour},
+		ReportsIP: &admin.Limiter{Max: 30, Window: time.Hour},
+		Log:       log,
+		pages:     map[string]*template.Template{},
 	}
 	funcs := template.FuncMap{
 		"emojis":   func() []string { return video.Emojis },
@@ -63,6 +75,9 @@ func New(cfg config.Config, d *sql.DB, worker *video.Worker, log *slog.Logger) (
 		"ago":      fmtAgo,
 		"unix":     func(t time.Time) int64 { return t.Unix() },
 		"list":     func(xs ...string) []string { return xs },
+		"reasons":  func() []string { return video.ReportReasons },
+		"action":   actionLabel,
+		"add":      func(a, b int) int { return a + b },
 		"total": func(m map[string]int) int {
 			n := 0
 			for _, v := range m {
@@ -71,7 +86,8 @@ func New(cfg config.Config, d *sql.DB, worker *video.Worker, log *slog.Logger) (
 			return n
 		},
 	}
-	for _, p := range []string{"gallery", "watch", "feed", "upload", "status", "login", "admin", "admin_list", "edit"} {
+	for _, p := range []string{"gallery", "watch", "feed", "upload", "status", "login", "admin", "admin_list", "edit",
+		"report", "mine", "audit"} {
 		t, err := template.New("").Funcs(funcs).ParseFS(web.Templates,
 			"templates/layout.html", "templates/"+p+".html")
 		if err != nil {
@@ -99,7 +115,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /media/{id}", s.media)
 	mux.HandleFunc("GET /thumb/{id}", s.thumb)
 	mux.HandleFunc("POST /v/{id}/react", s.react)
+	mux.HandleFunc("GET /v/{id}/report", s.reportForm)
 	mux.HandleFunc("POST /v/{id}/report", s.report)
+	mux.HandleFunc("GET /mine", s.mine)
+	mux.HandleFunc("POST /mine/{id}/remove", s.removeMine)
 
 	// Admin
 	mux.HandleFunc("GET /admin", s.adminHome)
@@ -109,6 +128,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /admin/videos/{id}", s.requireAdmin(s.editForm))
 	mux.HandleFunc("POST /admin/videos/{id}", s.requireAdmin(s.saveDetails))
 	mux.HandleFunc("POST /admin/videos/{id}/status", s.requireAdmin(s.changeStatus))
+	mux.HandleFunc("POST /admin/videos/{id}/dismiss", s.requireAdmin(s.dismissReports))
+	mux.HandleFunc("GET /admin/log", s.requireAdmin(s.auditLog))
 
 	return s.securityHeaders(s.sameOrigin(s.visitor(mux)))
 }
@@ -121,6 +142,12 @@ type pageData struct {
 	Notice   string
 
 	Videos      []*video.Video
+	Reported    []*video.Video // published videos with open reports
+	Sort        string
+	NextOffset  int
+	Audit       []db.AuditEntry
+	NextAuditID int64
+	Filter      string
 	Video       *video.Video
 	NextCursor  int64
 	Counts      map[string]int
@@ -260,6 +287,37 @@ func clientIP(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+// allowByIP applies a per-address limit, except for loopback addresses:
+// behind a reverse proxy on the same machine every request comes from
+// 127.0.0.1, and one shared limit would block the whole class.
+func allowByIP(l *admin.Limiter, r *http.Request) bool {
+	if ip := net.ParseIP(clientIP(r)); ip != nil && ip.IsLoopback() {
+		return true
+	}
+	return l.Allow(clientIP(r))
+}
+
+var actionLabels = map[string]string{
+	"uploaded":            "Uploaded",
+	"status_approved":     "Published",
+	"status_rejected":     "Rejected",
+	"status_removed":      "Removed",
+	"status_pending":      "Sent to review",
+	"edited":              "Edited details",
+	"hidden_by_reports":   "Hidden by reports",
+	"reports_dismissed":   "Reports dismissed",
+	"removed_by_uploader": "Removed by uploader",
+	"passcode_changed":    "Passcode changed",
+	"signed_in":           "Admin signed in",
+}
+
+func actionLabel(a string) string {
+	if l, ok := actionLabels[a]; ok {
+		return l
+	}
+	return a
 }
 
 // ----- template helpers -----

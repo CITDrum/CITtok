@@ -1,0 +1,30 @@
+{{define "content"}}
+<section class="card">
+  <h1>My uploads</h1>
+  {{if .Notice}}<p class="notice">{{.Notice}}</p>{{end}}
+  <p class="muted">Videos uploaded from this browser. Another device, or clearing your cookies, starts a fresh list.</p>
+  {{if .Videos}}
+  <ul class="mine">
+    {{range .Videos}}
+    <li>
+      <a class="mthumb" href="{{if eq .Status "approved"}}/v/{{.ID}}{{else}}/status/{{.ID}}{{end}}">{{if .ThumbFile}}<img src="/thumb/{{.ID}}" alt="" width="54">{{end}}</a>
+      <div class="grow">
+        <p class="t"><a href="{{if eq .Status "approved"}}/v/{{.ID}}{{else}}/status/{{.ID}}{{end}}">{{if .Title}}{{.Title}}{{else}}Untitled{{end}}</a></p>
+        <p class="muted small">
+          {{if eq .Status "approved"}}Live{{else if eq .Status "pending"}}Waiting for the admin{{else if eq .Status "processing"}}Processing{{else if eq .Status "rejected"}}Not approved{{else if eq .Status "removed"}}Taken down{{else}}Couldn't be processed{{end}}
+          · {{ago .CreatedAt}}{{$v := .}}{{with total .Reactions}} · {{.}} reactions{{end}} · code <span class="code">{{.ID}}</span>
+        </p>
+      </div>
+      {{if or (eq .Status "approved") (eq .Status "pending") (eq .Status "rejected")}}
+      <form method="post" action="/mine/{{.ID}}/remove" class="inline" data-confirm="Take this video down? Only the admin can put it back.">
+        <button class="no small-btn">Take down</button>
+      </form>
+      {{end}}
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="empty">You haven't uploaded anything from this browser yet. <a href="/upload">Upload a video</a>.</p>
+  {{end}}
+</section>
+{{end}}

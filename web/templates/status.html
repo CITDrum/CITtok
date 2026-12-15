@@ -9,8 +9,8 @@
   {{else if eq .Status "removed"}}<h1>Removed</h1><p>The admin removed this video from the feed.</p>
   {{else if eq .Status "failed"}}<h1>Something went wrong</h1><p>This video couldn't be processed. Try a different file.</p>
   {{end}}
-  <p class="muted">Video code: <strong class="code">{{.ID}}</strong><br>Bookmark this page to check on it later.</p>
+  <p class="muted">Video code: <strong class="code">{{.ID}}</strong><br>You can find it again under <a href="/mine">My uploads</a> on this device.</p>
   {{end}}
-  <p><a class="btn" href="/upload">Upload another</a> <a href="/">Back to the gallery</a></p>
+  <p><a class="btn" href="/upload">Upload another</a> <a href="/mine">My uploads</a> · <a href="/">Gallery</a></p>
 </section>
 {{end}}

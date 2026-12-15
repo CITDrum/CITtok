@@ -3,11 +3,13 @@
 A lightweight, self-hosted short-video feed for one classroom, inspired by TikTok and Vine.
 
 - Anonymous uploads, emoji reactions only
-- Home page gallery of every video, plus a full-screen swipe feed at `/feed`
+- Home page gallery of every video (sorted by Newest or Most loved), plus a full-screen swipe feed at `/feed`
+- "My uploads" lets students see and take down what they posted from their own browser, still without an account
 - Videos publish right away; the admin can edit or remove them, and reported videos are hidden until reviewed (set `require_approval = true` to approve everything first)
+- Reports carry a reason; the admin sees reported videos (even below the hiding threshold), can keep or remove them, and has an activity log of every moderation event at `/admin/log`
 - One Go binary + SQLite + ffmpeg; runs on an ordinary Linux PC (about 15 MB of RAM when idle)
 
-**Status:** phase 1 (classroom MVP). Anonymous uploads, conversion with ffmpeg, the gallery, video pages, the swipe feed, emoji reactions, reports and admin tools (edit, remove, review reported videos) all work.
+**Status:** phase 2 (community). On top of the phase 1 MVP (anonymous uploads, ffmpeg conversion, gallery, video pages, swipe feed, emoji reactions, reports, admin edits), phase 2 adds report reasons, a "reported but still visible" queue with Keep and Remove, an activity log, My uploads, the Most loved sort, and rate limits on reports and reactions.
 
 ## Quick start (development)
 

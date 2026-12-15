@@ -3,10 +3,12 @@ package httpapp
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/CITDrum/CITtok/internal/admin"
+	"github.com/CITDrum/CITtok/internal/db"
 	"github.com/CITDrum/CITtok/internal/video"
 )
 
@@ -20,13 +22,24 @@ func (s *Server) adminHome(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, "review queue", err)
 		return
 	}
+	reported, err := s.Videos.ListReportedVisible(r.Context())
+	if err != nil {
+		s.serverError(w, "reported videos", err)
+		return
+	}
+	for _, v := range append(append([]*video.Video{}, vs...), reported...) {
+		if v.ReportReasons, err = s.Videos.OpenReportReasons(r.Context(), v.ID); err != nil {
+			s.serverError(w, "report reasons", err)
+			return
+		}
+	}
 	counts, err := s.Videos.CountByStatus(r.Context())
 	if err != nil {
 		s.serverError(w, "count videos", err)
 		return
 	}
 	s.render(w, r, http.StatusOK, "admin", pageData{
-		Title: "Needs review", IsAdmin: true, Videos: vs, Counts: counts,
+		Title: "Needs review", IsAdmin: true, Videos: vs, Reported: reported, Counts: counts,
 		Passthrough: s.Worker.Passthrough(), AutoPublish: s.Worker.AutoPublish,
 	})
 }
@@ -66,9 +79,17 @@ func (s *Server) editForm(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, "get video", err)
 		return
 	}
+	if err := s.Videos.FillCounts(r.Context(), []*video.Video{v}, ""); err != nil {
+		s.serverError(w, "counts", err)
+		return
+	}
+	if v.ReportReasons, err = s.Videos.OpenReportReasons(r.Context(), v.ID); err != nil {
+		s.serverError(w, "report reasons", err)
+		return
+	}
 	s.render(w, r, http.StatusOK, "edit", pageData{
 		Title: "Edit video", IsAdmin: true, Video: v,
-		Notice: map[string]string{"saved": "Saved."}[r.URL.Query().Get("notice")],
+		Notice: map[string]string{"saved": "Saved.", "dismissed": "Reports dismissed."}[r.URL.Query().Get("notice")],
 	})
 }
 
@@ -123,11 +144,59 @@ func (s *Server) changeStatus(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, "set status", err)
 		return
 	}
+	http.Redirect(w, r, adminNext(r), http.StatusSeeOther)
+}
+
+// adminNext is where to go after an admin action: the form's "next" field
+// if it is an admin page, otherwise the review queue.
+func adminNext(r *http.Request) string {
 	next := r.PostFormValue("next")
 	if next == "" || !strings.HasPrefix(next, "/admin") || strings.HasPrefix(next, "//") {
-		next = "/admin"
+		return "/admin"
 	}
-	http.Redirect(w, r, next, http.StatusSeeOther)
+	return next
+}
+
+// dismissReports keeps a video up and clears its reports.
+func (s *Server) dismissReports(w http.ResponseWriter, r *http.Request) {
+	err := s.Videos.DismissReports(r.Context(), r.PathValue("id"))
+	if errors.Is(err, video.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		s.serverError(w, "dismiss reports", err)
+		return
+	}
+	http.Redirect(w, r, adminNext(r), http.StatusSeeOther)
+}
+
+const auditPageSize = 100
+
+// auditLog shows every admin action and automatic moderation event, newest
+// first, optionally for one video.
+func (s *Server) auditLog(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	filter := strings.ToUpper(strings.TrimSpace(q.Get("video")))
+	if len(filter) > 16 {
+		filter = filter[:16]
+	}
+	before, _ := strconv.ParseInt(q.Get("before"), 10, 64)
+	entries, err := db.ListAudit(r.Context(), s.DB, filter, before, auditPageSize)
+	if err != nil {
+		s.serverError(w, "audit log", err)
+		return
+	}
+	counts, err := s.Videos.CountByStatus(r.Context())
+	if err != nil {
+		s.serverError(w, "count videos", err)
+		return
+	}
+	d := pageData{Title: "Activity log", IsAdmin: true, Audit: entries, Filter: filter, Counts: counts}
+	if len(entries) == auditPageSize {
+		d.NextAuditID = entries[len(entries)-1].ID
+	}
+	s.render(w, r, http.StatusOK, "audit", d)
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -153,6 +222,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.serverError(w, "new session", err)
 		return
+	}
+	if err := db.Audit(r.Context(), s.DB, "signed_in", "", clientIP(r)); err != nil {
+		s.Log.Error("audit sign-in", "err", err)
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookie, Value: token, Path: "/", Expires: expires,
