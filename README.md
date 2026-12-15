@@ -25,7 +25,7 @@ make run        # http://localhost:8080, admin at /admin
 make test
 ```
 
-See [docs/INSTALL.md](docs/INSTALL.md) for installing, HTTPS, backups and upgrades, [docs/ADMIN.md](docs/ADMIN.md) for running it day to day, and [docs/SCREENING.md](docs/SCREENING.md) for automatic screening.
+See [docs/INSTALL.md](docs/INSTALL.md) for installing, HTTPS, backups and upgrades, [docs/PROXMOX.md](docs/PROXMOX.md) for a Proxmox VE server, [docs/ADMIN.md](docs/ADMIN.md) for running it day to day, and [docs/SCREENING.md](docs/SCREENING.md) for automatic screening.
 
 ## Layout
 
