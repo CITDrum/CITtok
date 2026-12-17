@@ -17,8 +17,42 @@ given because they are exact and easy to copy. Run the `pct`/`pveam` commands in
 > CITtok has no user accounts. Keep it on the school network and never port-forward it to the
 > internet.
 
+## What you need
+
+**On the Proxmox host**
+
+- Proxmox VE 8 or 9, with a storage for the container's disks (`pvesm status` lists them) and a
+  network bridge (usually `vmbr0`)
+- Internet access for the container while you install (Debian packages and GitHub); CITtok
+  itself never needs the internet once it is running
+
+**Inside the container (Debian 13 or 12)**
+
+| Package | What it's for | Needed? |
+| --- | --- | --- |
+| `ffmpeg` | Converts uploads to 720p MP4 and makes thumbnails. Includes `ffprobe` and the H.264 encoder (`libx264`) | Yes. Without it uploads are kept as they are and only MP4/WebM files play |
+| `ca-certificates`, `curl` | Downloading the config and service files in steps 5 and 6 | Yes, for the install |
+| `systemd` | Runs CITtok and the nightly backup | Already in the Debian template |
+| `unattended-upgrades` | Installs Debian security updates by itself | Recommended |
+| `caddy` | HTTPS, for camera recording and installing the app (step 7) | Optional |
+| `python3`, `python3-venv` + `nudenet` (pip) | Automatic screening ([SCREENING.md](SCREENING.md)) | Optional |
+
+All the required ones in one go:
+
+```sh
+apt install -y ffmpeg ca-certificates curl unattended-upgrades
+```
+
+**To build the CITtok binary** (step 4; on another computer or in the container, only while
+building): [Go](https://go.dev/dl/) 1.26 or newer (the version in `go.mod`), `git` and `make`.
+The finished binary has no dependencies of its own.
+
+**Not needed:** a database server (SQLite is built into CITtok), a separate web server, Node.js,
+PHP, Python (unless you use screening) or Docker.
+
 ## Contents
 
+0. [What you need](#what-you-need)
 1. [Plan the container](#1-plan-the-container)
 2. [Create the container](#2-create-the-container)
 3. [Prepare Debian and install ffmpeg](#3-prepare-debian-and-install-ffmpeg)

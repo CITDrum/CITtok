@@ -21,6 +21,36 @@ There are two ways to run it:
 > CITtok has no user accounts. Keep it on the school network and never port-forward it to the
 > internet.
 
+## What you need
+
+**Proxmox in one command**
+
+- Proxmox VE 8 or 9, kept up to date: Docker 29 inside a container needs `lxc-pve` 6.0.0-2 or
+  newer (November 2025). Check with `pveversion -v | grep lxc-pve`; update with
+  `apt update && apt full-upgrade` on the host
+- A storage for the disks (`local-lvm` by default; `pvesm status` lists yours) with room for
+  8 GB plus your video volume (100 GB by default), and a network bridge (`vmbr0`)
+- A free IP address on the classroom network (or DHCP, with the address reserved)
+- Internet access while installing, to `download.docker.com`, `deb.debian.org`, `ghcr.io`
+  and `github.com`. Once running, CITtok needs no internet
+
+The script installs everything else in the container by itself: `ca-certificates`, `curl`,
+`git`, `unattended-upgrades`, and Docker (`docker-ce`, `docker-ce-cli`, `containerd.io`,
+`docker-compose-plugin`) from Docker's own repository.
+
+**Any machine with Docker**
+
+- Linux on amd64 (x86-64) or arm64. The `:screening` image is amd64 only
+- Docker Engine with the Compose plugin 2.24 or newer (`docker compose version`)
+- `git` to clone the repository, or just copy `deploy/aio/docker-compose.yml` and
+  `.env.example` across
+- Ports 80 and 443 free (or change them in `.env`)
+
+**What's inside the image** (nothing to install yourself): CITtok, ffmpeg (with `ffprobe` and
+H.264), Caddy 2 for HTTPS, `tini`, `gosu`, `curl`, time zone data, on Debian 13. The
+`:screening` image adds Python 3 and NudeNet. CITtok keeps its data in SQLite, so there is no
+database server to run.
+
 ## Proxmox in one command
 
 In the **Proxmox host shell** (node → *Shell*), as root:
