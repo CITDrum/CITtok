@@ -23,6 +23,7 @@ jobs:
   image:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         variant: [standard, screening]
     steps:
@@ -60,14 +61,14 @@ jobs:
 
       - name: Smoke test
         run: |
-          docker run -d --name t -p 8080:8080 -p 8443:8443 \
+          docker run -d --name cittok-smoke -p 8080:8080 -p 8443:8443 \
             -e CITTOK_HTTPS_HOSTS="localhost 127.0.0.1" -e CITTOK_HTTPS_PORT=8443 cittok-test
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
           curl -fsS -o ca.crt http://127.0.0.1:8080/cittok-ca.crt
           curl -fsS --cacert ca.crt -o /dev/null https://localhost:8443/
-          docker exec t cittok backup -db-only
-          docker logs t 2>&1 | grep "Admin passcode"
-          [ "$(docker inspect -f '{{.State.Running}}' t)" = true ]
+          docker exec cittok-smoke cittok backup -db-only
+          docker logs cittok-smoke 2>&1 | grep "Admin passcode"
+          [ "$(docker inspect -f '{{.State.Running}}' cittok-smoke)" = true ]
 
       - name: Log in to GitHub Container Registry
         if: github.event_name != 'pull_request'
