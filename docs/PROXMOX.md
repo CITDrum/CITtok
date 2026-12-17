@@ -10,6 +10,10 @@ given because they are exact and easy to copy. Run the `pct`/`pveam` commands in
 **Proxmox host shell** (node → Shell), and everything else **inside the container**
 (`pct enter <CTID>`, or the container's Console).
 
+> **Quicker option:** [DOCKER.md](DOCKER.md#proxmox-in-one-command) has a single command for the
+> Proxmox host shell that creates the container, installs Docker and starts the all-in-one CITtok
+> image (with HTTPS and nightly backups). This page is the manual, Docker-free route.
+
 > CITtok has no user accounts. Keep it on the school network and never port-forward it to the
 > internet.
 

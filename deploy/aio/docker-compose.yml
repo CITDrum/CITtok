@@ -1,0 +1,31 @@
+# CITtok all-in-one: one container with CITtok, ffmpeg, Caddy (HTTPS) and
+# nightly backups. See docs/DOCKER.md.
+#
+#   cp .env.example .env     # then edit .env
+#   docker compose up -d
+#   docker compose logs cittok | grep passcode      # first-start admin passcode
+name: cittok
+services:
+  cittok:
+    image: ghcr.io/citdrum/cittok:${CITTOK_TAG:-latest}
+    # No published image (or building your own changes)? `docker compose up -d --build`
+    build:
+      context: ../..
+      dockerfile: deploy/aio/Dockerfile
+      args:
+        SCREENING: ${CITTOK_BUILD_SCREENING:-0}
+    container_name: cittok
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "${CITTOK_HTTP_PORT:-80}:8080"
+      - "${CITTOK_HTTPS_PORT:-443}:8443"
+    volumes:
+      - ${CITTOK_DATA:-./data}:/var/lib/cittok
+      - ${CITTOK_BACKUPS:-./backups}:/backups
+    # ffmpeg uses every core it can see; this keeps a conversion from slowing
+    # the rest of the machine. Raise it on a dedicated box.
+    cpus: ${CITTOK_CPUS:-2}
+    stop_grace_period: 15s

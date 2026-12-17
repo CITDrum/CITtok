@@ -4,3 +4,6 @@
 *.db
 *.db-wal
 *.db-shm
+/deploy/aio/.env
+/deploy/aio/data/
+/deploy/aio/backups/

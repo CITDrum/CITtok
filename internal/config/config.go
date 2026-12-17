@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -90,7 +92,9 @@ func Defaults() Config {
 }
 
 // Load reads the TOML file at path (a missing file is fine), then applies
-// environment overrides: CITTOK_LISTEN, CITTOK_DATA_DIR, CITTOK_SITE_NAME.
+// environment overrides: CITTOK_LISTEN, CITTOK_DATA_DIR, CITTOK_SITE_NAME,
+// CITTOK_FFMPEG, CITTOK_FFPROBE, CITTOK_BACKUP_DIR, CITTOK_SECURE_COOKIES
+// (true/false) and CITTOK_SCREEN_COMMAND (words separated by spaces).
 func Load(path string) (Config, error) {
 	c := Defaults()
 	if path != "" {
@@ -116,6 +120,16 @@ func Load(path string) (Config, error) {
 	}
 	if v := os.Getenv("CITTOK_FFPROBE"); v != "" {
 		c.FFprobe = v
+	}
+	if v := os.Getenv("CITTOK_SECURE_COOKIES"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return c, fmt.Errorf("CITTOK_SECURE_COOKIES: %w", err)
+		}
+		c.SecureCookies = b
+	}
+	if v := os.Getenv("CITTOK_SCREEN_COMMAND"); v != "" {
+		c.ScreenCommand = strings.Fields(v)
 	}
 	d := Defaults()
 	if c.SessionTTL.Duration <= 0 {

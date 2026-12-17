@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -330,17 +331,32 @@ func cacheFor(d time.Duration, next http.Handler) http.Handler {
 	})
 }
 
+// clientIP is the address of the device making the request. When the
+// request comes from a reverse proxy on the same machine (a loopback
+// address, as in the all-in-one Docker image, where Caddy runs beside
+// CITtok), the last X-Forwarded-For entry, which that proxy added, is used
+// instead. Only a program on this machine can connect from loopback, so the
+// header can't be forged from the network.
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		if xff := r.Header.Values("X-Forwarded-For"); len(xff) > 0 {
+			parts := strings.Split(xff[len(xff)-1], ",")
+			if fwd := net.ParseIP(strings.TrimSpace(parts[len(parts)-1])); fwd != nil {
+				return fwd.String()
+			}
+		}
 	}
 	return host
 }
 
 // allowByIP applies a per-address limit, except for loopback addresses:
-// behind a reverse proxy on the same machine every request comes from
-// 127.0.0.1, and one shared limit would block the whole class.
+// behind a reverse proxy on the same machine that doesn't send
+// X-Forwarded-For, every request comes from 127.0.0.1, and one shared limit
+// would block the whole class.
 func allowByIP(l *admin.Limiter, r *http.Request) bool {
 	if ip := net.ParseIP(clientIP(r)); ip != nil && ip.IsLoopback() {
 		return true

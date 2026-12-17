@@ -25,6 +25,9 @@ make run        # http://localhost:8080, admin at /admin
 make test
 ```
 
+**Docker / Proxmox:** an all-in-one image runs CITtok, ffmpeg, HTTPS and nightly backups in one
+container, and one command sets it up on Proxmox VE. See [docs/DOCKER.md](docs/DOCKER.md).
+
 See [docs/INSTALL.md](docs/INSTALL.md) for installing, HTTPS, backups and upgrades, [docs/PROXMOX.md](docs/PROXMOX.md) for a Proxmox VE server, [docs/ADMIN.md](docs/ADMIN.md) for running it day to day, and [docs/SCREENING.md](docs/SCREENING.md) for automatic screening.
 
 ## Layout
@@ -40,8 +43,9 @@ internal/backup/     backup and restore (.tar with a SQLite snapshot + videos)
 internal/loadtest/   simulated classroom traffic
 internal/httpapp/    routes, middleware, page rendering
 web/                 embedded templates and static files
-deploy/              systemd unit + nightly backup timer, Dockerfile, docker compose, Caddyfile,
-                     screen/ example screening program
+deploy/              systemd unit + nightly backup timer, Caddyfile, screen/ example screening program
+deploy/aio/          all-in-one Docker image (CITtok + ffmpeg + Caddy HTTPS + backups) and compose file
+deploy/proxmox/      one-command Proxmox VE install (LXC + Docker)
 ```
 
 ## License
