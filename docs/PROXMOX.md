@@ -203,11 +203,21 @@ cittok version
 
 ## 5. Install CITtok and its config
 
-Still inside the container:
+Still inside the container. First check that the video volume from step 2 is mounted:
 
 ```sh
-# A system user that owns the data and runs the service
-useradd --system --home /var/lib/cittok --shell /usr/sbin/nologin cittok
+findmnt /var/lib/cittok
+```
+
+It should print one line ending in your storage (for example `/dev/mapper/...` or a ZFS
+`subvol-...`). If it prints nothing, the mount point wasn't added: on the host, stop the
+container and add it (`pct stop 120 && pct set 120 --mp0 local-lvm:100,mp=/var/lib/cittok,backup=1 && pct start 120`),
+or carry on without it and the videos are kept on the 8 GB root disk, which fills up fast.
+
+```sh
+# A system user that owns the data and runs the service (safe to run again)
+id cittok >/dev/null 2>&1 || useradd --system --home /var/lib/cittok --shell /usr/sbin/nologin cittok
+mkdir -p /var/lib/cittok
 chown cittok:cittok /var/lib/cittok
 chmod 750 /var/lib/cittok
 
