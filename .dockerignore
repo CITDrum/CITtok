@@ -1,0 +1,10 @@
+.git
+bin
+dist
+data
+deploy/aio/data
+deploy/aio/backups
+docs/img
+*.db
+*.db-wal
+*.db-shm

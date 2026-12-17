@@ -30,13 +30,19 @@ sudo systemctl enable --now cittok
 
 Open `http://<this-pc>:8080`. The admin pages are at `/admin`.
 
-## Option 2: Docker Compose
+## Option 2: Docker (all-in-one)
+
+One container with CITtok, ffmpeg, HTTPS (Caddy) and nightly backups:
 
 ```sh
-cd deploy
+cd deploy/aio
+cp .env.example .env      # set CITTOK_HTTPS_HOSTS to this machine's IP for HTTPS
 docker compose up -d
-docker compose exec -it cittok cittok init
+docker compose logs cittok | grep -A1 "Admin passcode"
 ```
+
+See [DOCKER.md](DOCKER.md) for settings, the certificate, backups and updates, and for a
+one-command install on Proxmox VE.
 
 ## HTTPS: camera recording and the installable app
 
@@ -66,7 +72,7 @@ Set `secure_cookies = true` in `cittok.toml` and restart CITtok. Then each devic
 Caddy's certificate once: copy `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt`
 from the server and install it as a trusted certificate authority (on managed Chromebooks, push it
 from the Google Admin console under Devices > Networks > Certificates). Students then use
-`https://cittok.local`. The Docker Compose setup already includes Caddy; see `deploy/Caddyfile`.
+`https://cittok.local`. The [all-in-one Docker setup](DOCKER.md) does all of this for you with `CITTOK_HTTPS_HOSTS`.
 
 ## Everyday commands
 
@@ -136,8 +142,8 @@ backup_dir = "/mnt/backup/cittok"
 and add `/mnt/backup/cittok` to the `ReadWritePaths=` line of both `cittok.service` and
 `cittok-backup.service`, then `sudo systemctl daemon-reload && sudo systemctl restart cittok`.
 
-**Docker:** `docker compose exec cittok cittok backup` writes into the data volume's `backups`
-folder; copy it out with `docker compose cp cittok:/var/lib/cittok/backups ./backups`.
+**Docker:** the all-in-one container backs up nightly into its `backups` folder by itself; see
+[DOCKER.md](DOCKER.md#backups-and-restore).
 
 ### Restoring
 
