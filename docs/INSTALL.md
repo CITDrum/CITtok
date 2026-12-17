@@ -14,7 +14,7 @@ sudo install -m 755 bin/cittok /usr/local/bin/cittok
 
 # 2. Install ffmpeg and create a service user
 sudo apt install ffmpeg
-sudo useradd --system --home /var/lib/cittok --shell /usr/sbin/nologin cittok
+id cittok >/dev/null 2>&1 || sudo useradd --system --home /var/lib/cittok --shell /usr/sbin/nologin cittok
 sudo mkdir -p /var/lib/cittok /etc/cittok
 sudo chown cittok:cittok /var/lib/cittok
 sudo cp deploy/cittok.toml /etc/cittok/cittok.toml
